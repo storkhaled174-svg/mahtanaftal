@@ -73,7 +73,7 @@ module.exports = async (req, res) => {
       }
       if (req.method === 'PATCH') {
         if (b.customStatus !== undefined && (typeof b.customStatus !== 'string' || b.customStatus.trim().length > 120)) return res.status(400).json({error:'Invalid custom status'});
-        if (b.customStatus === undefined && !['جديد','تحت الملاحظة','قيد التأكيد','جديد / مسجل','قيد المعالجة','مكتمل','ملغاة / خطأ'].includes(b.status)) return res.status(400).json({error:'Invalid status'});
+        if (b.customStatus === undefined && !['جديد','تحت الملاحظة','تحت الملاحظة · 1','تحت الملاحظة · 2','قيد التأكيد','جديد / مسجل','قيد المعالجة','مكتمل','ملغاة / خطأ'].includes(b.status)) return res.status(400).json({error:'Invalid status'});
         const patch = b.customStatus !== undefined ? {customStatus:b.customStatus.trim()} : {status:b.status,statusManuallySet:true};
         // Decide against the current row atomically so concurrent note/status edits cannot lose a manual choice.
         const rows = await sql`UPDATE mhatati_orders SET data = data || ${JSON.stringify(patch)}::jsonb ||
