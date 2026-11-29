@@ -483,12 +483,6 @@
 <button type="button" onclick="refreshVisitorStats()" class="admin-kpi today-kpi rounded-xl p-3 shadow-sm"><span class="text-xs">📈 زوار اليوم</span><strong id="todayVisitorsCount" class="block text-2xl">—</strong><span class="text-xs">زوار اليوم 📈</span></button>
 <button type="button" onclick="refreshVisitorStats(); document.getElementById('visitorFilterNote').textContent='إحصائيات الزوار مستقلة عن الطلبات ولا تتوفر تصفية حسب الزائر.'" class="admin-kpi rounded-xl p-3 shadow-sm"><span class="text-xs">🌐 إجمالي الزوار</span><strong id="totalVisitorsCount" class="block text-2xl text-blue-300">—</strong></button>
                 </div>
-                <fieldset id="underNoteFilters" class="under-note-filters">
-                    <legend>تصفية حالات الطلب</legend>
-                    <button type="button" data-order-filter="تحت الملاحظة" onclick="setOrderFilter(this.dataset.orderFilter)">📝 تحت الملاحظة</button>
-                    <button type="button" data-order-filter="رقم 1" onclick="setOrderFilter(this.dataset.orderFilter)" class="note-level-1">رقم 1 · <strong id="number1OrdersCount">0</strong></button>
-                    <button type="button" data-order-filter="رقم 2" onclick="setOrderFilter(this.dataset.orderFilter)" class="note-level-2">رقم 2 · <strong id="number2OrdersCount">0</strong></button>
-                </fieldset>
                 <div id="customStatusStats" class="grid grid-cols-2 md:grid-cols-3 gap-3" aria-live="polite" hidden></div>
                 <p id="visitorFilterNote" class="text-xs text-slate-400" role="status"></p><p class="text-xs text-slate-400">المسجلون: أرقام الهاتف الأول الفريدة في الطلبيات الحالية.</p>
                 <button type="button" onclick="exportOrders()" class="rounded-xl px-4 py-3 bg-emerald-800 text-white font-bold">📥 تصدير إلى Excel / CSV</button>
@@ -780,7 +774,7 @@
             document.getElementById('adminModal').classList.add('hidden');
         }
         function markOrderStatsUnavailable() {
-            for (const id of ['totalOrdersCount','registeredUsersCount','completedOrdersCount','cancelledOrdersCount','pendingOrdersCount','underNoteOrdersCount','number1OrdersCount','number2OrdersCount','todayRegistrationsCount']) {
+            for (const id of ['totalOrdersCount','registeredUsersCount','completedOrdersCount','cancelledOrdersCount','pendingOrdersCount','underNoteOrdersCount','todayRegistrationsCount']) {
                 const counter = document.getElementById(id);
                 counter.textContent = '—';
                 counter.setAttribute('aria-label', 'غير متاح: تعذر تحميل البيانات');
@@ -818,12 +812,11 @@
                     return false;
                 }
                 const data = await response.json();
-                for (const id of ['totalOrdersCount','registeredUsersCount','completedOrdersCount','cancelledOrdersCount','pendingOrdersCount','underNoteOrdersCount','number1OrdersCount','number2OrdersCount','todayRegistrationsCount']) document.getElementById(id).removeAttribute('aria-label');
+                for (const id of ['totalOrdersCount','registeredUsersCount','completedOrdersCount','cancelledOrdersCount','pendingOrdersCount','underNoteOrdersCount','todayRegistrationsCount']) document.getElementById(id).removeAttribute('aria-label');
                 allOrders = data.orders.map(order => ({...order, displayNumber: String(Number(String(order.displayNumber).replace(/^NFT-/, '')))}));
                 for (const [id, key] of [['totalOrdersCount','total'],['registeredUsersCount','users'],['completedOrdersCount','completed'],['cancelledOrdersCount','cancelled']]) document.getElementById(id).textContent = data.stats[key];
                 document.getElementById('pendingOrdersCount').textContent = allOrders.filter(order => normalizedStatus(order.status) === 'جديد').length;
                 document.getElementById('underNoteOrdersCount').textContent = allOrders.filter(order => normalizedStatus(order.status) === 'تحت الملاحظة').length;
-                for (const level of [1,2]) document.getElementById('number' + level + 'OrdersCount').textContent = allOrders.filter(order => normalizedStatus(order.status) === 'رقم ' + level).length;
                 document.getElementById('todayRegistrationsCount').textContent = countTodayRegistrations(allOrders);
                 renderCustomStatusStats();
                 filterOrders();
@@ -1180,14 +1173,6 @@
                 const inner = document.createElement('div'); inner.className = 'order-collapse-inner'; const quickTags = document.createElement('div'); quickTags.className = 'order-quick-tags';
                 const tagsLabel = document.createElement('span'); tagsLabel.textContent = 'حالة مخصصة سريعة:'; quickTags.append(tagsLabel);
                 ['مهزش','نعودل مبعد','راكح','50%',''].forEach((tag,index) => { const action = document.createElement('button'); action.type = 'button'; action.textContent = tag || 'إزالة'; action.className = 'quick-tag tag-' + index; action.dataset.orderAction = ''; action.disabled = orderMutationBusy; action.addEventListener('click', () => mutateOrder('PATCH',raw,{customStatus:tag})); quickTags.append(action); });
-                [1,2].forEach(level => {
-                    const status = 'رقم ' + level;
-                    const action = document.createElement('button'); action.type = 'button'; action.textContent = status;
-                    action.className = 'quick-tag note-level-' + level; action.dataset.orderAction = '';
-                    action.setAttribute('aria-label', 'تعيين الحالة: ' + status);
-                    action.setAttribute('aria-pressed', String(normalizedStatus(raw.status) === status)); action.disabled = orderMutationBusy;
-                    action.addEventListener('click', () => mutateOrder('PATCH',raw,status)); quickTags.append(action);
-                });
                 const detailsGrid = document.createElement('div'); detailsGrid.className = 'order-details-grid';
                 detailsGrid.append(...middle.children, ...secondary.children);
                 inner.append(detailsGrid,quickTags); body.append(inner);
@@ -1511,14 +1496,10 @@
 </style>
 
 <style id="under-note-levels">
-#adminModal .under-note-filters{display:flex;flex-wrap:wrap;gap:6px;border:1px solid #cbd5e1;border-radius:12px;padding:10px;min-width:0}
-#adminModal .under-note-filters[hidden]{display:none}
-#adminModal .under-note-filters legend{font-size:12px;font-weight:700;padding-inline:4px}
-#adminModal .under-note-filters button{border:1px solid #cbd5e1;border-radius:8px;padding:7px 10px;font-size:12px;background:#f1f5f9;color:#334155;min-height:36px}
-#adminModal select[data-status="رقم 1"],#adminModal option[data-status="رقم 1"],#adminModal .note-level-1,#adminModal .under-note-filters .note-level-1{background:#fef3c7;color:#78350f;border-color:#d97706}
-#adminModal select[data-status="رقم 2"],#adminModal option[data-status="رقم 2"],#adminModal .note-level-2,#adminModal .under-note-filters .note-level-2{background:#fed7aa;color:#7c2d12;border-color:#c2410c}
-#adminModal .under-note-filters [aria-pressed="true"],#adminModal .quick-tag[aria-pressed="true"]{outline:2px solid #1d4ed8;outline-offset:2px}
-#adminModal .under-note-filters button:focus-visible,#adminModal .quick-tag:focus-visible{outline:2px solid #1d4ed8;outline-offset:2px}
+#adminModal select[data-status="رقم 1"],#adminModal option[data-status="رقم 1"]{background:#fef3c7;color:#78350f;border-color:#d97706}
+#adminModal select[data-status="رقم 2"],#adminModal option[data-status="رقم 2"]{background:#fed7aa;color:#7c2d12;border-color:#c2410c}
+#adminModal .quick-tag[aria-pressed="true"]{outline:2px solid #1d4ed8;outline-offset:2px}
+#adminModal .quick-tag:focus-visible{outline:2px solid #1d4ed8;outline-offset:2px}
 </style>
 
 </body>

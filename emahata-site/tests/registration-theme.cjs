@@ -5,6 +5,12 @@ const current=fs.readFileSync('index.html','utf8');
 const a=new JSDOM(original),b=new JSDOM(current);
 const form=doc=>doc.window.document.getElementById('naftalForm').outerHTML;
 assert.equal(form(a),form(b),'Entire registration form and every field must be unchanged');
+// The header/drawer markup remains exactly the historical layout, with no theme overrides.
+assert.equal(a.window.document.querySelector('body>header').outerHTML,b.window.document.querySelector('body>header').outerHTML);
+assert.equal(a.window.document.getElementById('sideMenu').outerHTML,b.window.document.getElementById('sideMenu').outerHTML);
+assert.ok(b.window.document.querySelector('body>header.sticky.top-0'));
+assert.ok(!fs.readFileSync('registration-theme.css','utf8').includes('.registration-theme>header'));
+
 // Admin behavior has its own regressions; registration scripts remain byte-identical.
 const scripts=dom=>Array.from(dom.window.document.querySelectorAll('script')).filter(el=>!el.textContent.includes('let allOrders =')).map(el=>el.outerHTML);
 assert.deepEqual(scripts(a),scripts(b),'Script sources and inline behavior must stay identical');
