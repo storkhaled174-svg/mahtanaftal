@@ -35,6 +35,8 @@ function authorized(req) {
 }
 // Legacy notes predate the dedicated status. A manual status choice overrides them.
 function effectiveOrder(data) {
+  if (data.status === 'تحت الملاحظة · 1') return {...data, status:'رقم 1'};
+  if (data.status === 'تحت الملاحظة · 2') return {...data, status:'رقم 2'};
   return data.status === 'جديد' && String(data.customStatus || '').trim() && !data.statusManuallySet
     ? {...data, status:'تحت الملاحظة'} : data;
 }
@@ -73,8 +75,8 @@ module.exports = async (req, res) => {
       }
       if (req.method === 'PATCH') {
         if (b.customStatus !== undefined && (typeof b.customStatus !== 'string' || b.customStatus.trim().length > 120)) return res.status(400).json({error:'Invalid custom status'});
-        if (b.customStatus === undefined && !['جديد','تحت الملاحظة','تحت الملاحظة · 1','تحت الملاحظة · 2','قيد التأكيد','جديد / مسجل','قيد المعالجة','مكتمل','ملغاة / خطأ'].includes(b.status)) return res.status(400).json({error:'Invalid status'});
-        const patch = b.customStatus !== undefined ? {customStatus:b.customStatus.trim()} : {status:b.status,statusManuallySet:true};
+        if (b.customStatus === undefined && !['جديد','تحت الملاحظة','تحت الملاحظة · 1','تحت الملاحظة · 2','رقم 1','رقم 2','قيد التأكيد','جديد / مسجل','قيد المعالجة','مكتمل','ملغاة / خطأ'].includes(b.status)) return res.status(400).json({error:'Invalid status'});
+        const patch = b.customStatus !== undefined ? {customStatus:b.customStatus.trim()} : {status:effectiveOrder({status:b.status}).status,statusManuallySet:true};
         // Decide against the current row atomically so concurrent note/status edits cannot lose a manual choice.
         const rows = await sql`UPDATE mhatati_orders SET data = data || ${JSON.stringify(patch)}::jsonb ||
           CASE WHEN ${b.customStatus !== undefined} AND data->>'status' = 'جديد'

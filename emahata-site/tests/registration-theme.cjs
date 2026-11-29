@@ -8,9 +8,17 @@ assert.equal(form(a),form(b),'Entire registration form and every field must be u
 // Admin behavior has its own regressions; registration scripts remain byte-identical.
 const scripts=dom=>Array.from(dom.window.document.querySelectorAll('script')).filter(el=>!el.textContent.includes('let allOrders =')).map(el=>el.outerHTML);
 assert.deepEqual(scripts(a),scripts(b),'Script sources and inline behavior must stay identical');
-for(const file of ['form-submission.js','api/orders.js','tire-options.js','location-picker.js','locations.js'])assert.equal(fs.readFileSync(file,'utf8').replace("'تحت الملاحظة · 1','تحت الملاحظة · 2',",''),cp.execFileSync('git',['show','731a9bd5e2fd8e20510e25d8b22116eefe96d50d:emahata-site/'+file],{encoding:'utf8'}));
+for(const file of ['form-submission.js','api/orders.js','tire-options.js','location-picker.js','locations.js']) {
+  // Only the status compatibility additions may differ; all registration/API behavior stays byte-identical.
+  const normalized = fs.readFileSync(file,'utf8')
+    .replace("'تحت الملاحظة · 1','تحت الملاحظة · 2','رقم 1','رقم 2',",'')
+    .replace("  if (data.status === 'تحت الملاحظة · 1') return {...data, status:'رقم 1'};\n",'')
+    .replace("  if (data.status === 'تحت الملاحظة · 2') return {...data, status:'رقم 2'};\n",'')
+    .replace('status:effectiveOrder({status:b.status}).status','status:b.status');
+  assert.equal(normalized,cp.execFileSync('git',['show','731a9bd5e2fd8e20510e25d8b22116eefe96d50d:emahata-site/'+file],{encoding:'utf8'}));
+}
 const values=id=>Array.from(b.window.document.getElementById(id).options).map(o=>o.value).filter(Boolean);
 assert.deepEqual(values('quantitySelect'),['1','2','3','4']);
 assert.deepEqual(values('brandSelect'),['Continental','Iris']);
 assert.ok(b.window.document.querySelector('.registration-card-header'));
-a.window.close();b.window.close();console.log('Registration theme PASS: exact form DOM, fields, options, non-admin scripts, validators and submission unchanged; API differs only by allowed note levels.');
+a.window.close();b.window.close();console.log('Registration theme PASS: exact form DOM, fields, options, non-admin scripts, validators and submission unchanged; API differs only by numbered status compatibility.');

@@ -35,7 +35,9 @@ function headers(res) {
 // Explicit customer-facing fields only. Never expose payment cards, expiry, internal notes or arbitrary JSONB fields.
 function publicOrder(row) {
   const d = row.data;
-  const status = d.status === 'جديد' && String(d.customStatus || '').trim() && !d.statusManuallySet ? 'تحت الملاحظة' : d.status;
+  let status = d.status === 'جديد' && String(d.customStatus || '').trim() && !d.statusManuallySet ? 'تحت الملاحظة' : d.status;
+  if (status === 'تحت الملاحظة · 1') status = 'رقم 1';
+  if (status === 'تحت الملاحظة · 2') status = 'رقم 2';
   return {orderNumber:d.orderNumber || row.id, displayNumber:row.order_sequence ? 'NFT-' + String(row.order_sequence).padStart(6,'0') : null,
     fullName:d.fullName, phone1:d.phone1, phone2:d.phone2, nid:d.nid, registrationNumber:d.registrationNumber || d.vehicleRegistration,
     brand:d.brand, size:d.size, quantity:d.quantity, wilaya:d.wilaya, baladiya:d.baladiya,
