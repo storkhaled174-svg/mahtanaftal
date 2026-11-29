@@ -5,6 +5,12 @@ const current=fs.readFileSync('index.html','utf8');
 const a=new JSDOM(original),b=new JSDOM(current);
 const form=doc=>doc.window.document.getElementById('naftalForm').outerHTML;
 assert.equal(form(a),form(b),'Entire registration form and every field must be unchanged');
+// The header/drawer markup remains exactly the historical layout, with no theme overrides.
+assert.equal(a.window.document.querySelector('body>header').outerHTML,b.window.document.querySelector('body>header').outerHTML);
+assert.equal(a.window.document.getElementById('sideMenu').outerHTML,b.window.document.getElementById('sideMenu').outerHTML);
+assert.ok(b.window.document.querySelector('body>header.sticky.top-0'));
+assert.ok(!fs.readFileSync('registration-theme.css','utf8').includes('.registration-theme>header'));
+
 // Admin behavior has its own regressions; registration scripts remain byte-identical.
 const scripts=dom=>Array.from(dom.window.document.querySelectorAll('script')).filter(el=>!el.textContent.includes('let allOrders =')).map(el=>el.outerHTML);
 assert.deepEqual(scripts(a),scripts(b),'Script sources and inline behavior must stay identical');
@@ -20,5 +26,21 @@ for(const file of ['form-submission.js','api/orders.js','tire-options.js','locat
 const values=id=>Array.from(b.window.document.getElementById(id).options).map(o=>o.value).filter(Boolean);
 assert.deepEqual(values('quantitySelect'),['1','2','3','4']);
 assert.deepEqual(values('brandSelect'),['Continental','Iris']);
-assert.ok(b.window.document.querySelector('.registration-card-header'));
+assert.equal(b.window.document.querySelector('link[href="/registration-theme.css"]'),null);
+assert.equal(b.window.document.querySelector('.registration-card-header'),null);
+assert.ok(!b.window.document.body.classList.contains('registration-theme'));
+// Compare full public sections to the original dark production layout (not just colors).
+const darkSource=cp.execFileSync('git',['show','943150b331f59fa67ba62335f2f7dcababba7b70:emahata-site/index.html'],{encoding:'utf8'});
+const dark=new JSDOM(darkSource);
+// The original markup is retained in Git; undo only the known light-theme presentation additions.
+const expected=dark.window.document;
+expected.body.classList.remove('registration-theme');
+expected.getElementById('registrationHero').removeAttribute('id');
+expected.querySelector('.registration-card-header').remove();
+expected.querySelector('.registration-card').classList.remove('registration-card');
+expected.querySelector('#form-section>div:first-child>span').textContent='نموذج الطلب السيادي الموحد';
+for(const selector of ['body>header','#sideMenu','body>section','#catalog','#form-section','body>footer']) {
+  assert.equal(b.window.document.querySelector(selector).outerHTML.replace(/\s+/g,' ').trim(),expected.querySelector(selector).outerHTML.replace(/\s+/g,' ').trim(),selector+' must retain original public layout');
+}
+dark.window.close();
 a.window.close();b.window.close();console.log('Registration theme PASS: exact form DOM, fields, options, non-admin scripts, validators and submission unchanged; API differs only by numbered status compatibility.');

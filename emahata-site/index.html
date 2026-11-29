@@ -4,7 +4,6 @@
     <meta charset="UTF-8">
     <meta name="referrer" content="no-referrer">
     <link rel="stylesheet" href="/order-card.css">
-    <link rel="stylesheet" href="/registration-theme.css">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>نفطال NAFTAL | Mhatati • محطتي الرقمية</title>
     <link rel="stylesheet" href="wheel-preview.css">
@@ -67,7 +66,7 @@
 #registrationSubmit:disabled { cursor:not-allowed; }
 </style>
 </head>
-<body class="registration-theme bg-[#0b1120] min-h-screen flex flex-col justify-between">
+<body class="bg-[#0b1120] min-h-screen flex flex-col justify-between">
 
     <!-- Header / Navbar -->
     <header class="bg-[#0f172a] border-b border-slate-800 sticky top-0 z-50">
@@ -144,7 +143,7 @@
     </div>
 
     <!-- Hero Section -->
-    <section id="registrationHero" class="max-w-4xl mx-auto px-4 py-10 text-center">
+    <section class="max-w-4xl mx-auto px-4 py-10 text-center">
         <div class="inline-block bg-yellow-400/10 text-yellow-400 border border-yellow-400/30 text-xs px-4 py-1.5 rounded-full font-semibold mb-4">
             الجمهورية الجزائرية الديمقراطية الشعبية — نفطال NAFTAL
         </div>
@@ -220,12 +219,11 @@
     <!-- نموذج الطلب السيادي الموحد -->
     <main id="form-section" class="max-w-xl mx-auto px-4 py-8 w-full">
         <div class="text-center space-y-2 mb-6">
-            <span class="bg-yellow-400/10 text-yellow-400 border border-yellow-400/30 text-xs px-3 py-1 rounded-full font-bold">E-MAHATA • محطتي الرقمية</span>
+            <span class="bg-yellow-400/10 text-yellow-400 border border-yellow-400/30 text-xs px-3 py-1 rounded-full font-bold">نموذج الطلب السيادي الموحد</span>
             <h2 class="text-2xl font-black text-white">تسجيل طلبية الإطارات</h2>
         </div>
 
-        <div class="card-dark rounded-2xl p-6 shadow-2xl registration-card">
-            <header class="registration-card-header"><div><strong dir="ltr">NAFTAL</strong><span>نفطال • محطتي الرقمية</span></div><span class="registration-card-label">بطاقة تسجيل طلبية الإطارات</span></header>
+        <div class="card-dark rounded-2xl p-6 shadow-2xl">
             <p class="text-xs text-yellow-400 mb-4">تُرسل بيانات الطلب، بما فيها بيانات الهوية وآخر 8 أرقام من البطاقة وتاريخ انتهائها، إلى خدمة Formcarry لمعالجتها. لا تتم أي عملية دفع. بإرسال الطلب توافق على إرسال هذه البيانات لمعالجته.</p>
             <form id="naftalForm" action="https://formcarry.com/s/wBFskeIx7lr" method="POST" class="space-y-6">
                 <div class="space-y-4 pt-2">
@@ -477,18 +475,14 @@
 <div class="admin-kpi registrations-kpi rounded-xl p-3 shadow-sm"><span class="text-xs">🗓️ تسجيلات اليوم</span><strong id="todayRegistrationsCount" class="block text-2xl">0</strong><span class="text-xs">بتوقيت الجزائر</span></div>
 <button type="button" data-order-filter="جديد" onclick="setOrderFilter(this.dataset.orderFilter)" class="admin-kpi rounded-xl p-3 shadow-sm"><span class="text-xs">🟡 الطلبات قيد الانتظار</span><strong id="pendingOrdersCount" class="block text-2xl">0</strong></button>
 <button type="button" data-order-filter="تحت الملاحظة" onclick="setOrderFilter(this.dataset.orderFilter)" class="admin-kpi rounded-xl p-3 shadow-sm"><span class="text-xs">📝 تحت الملاحظة</span><strong id="underNoteOrdersCount" class="block text-2xl">0</strong></button>
+<button type="button" data-order-filter="رقم 1" onclick="setOrderFilter(this.dataset.orderFilter)" class="admin-kpi rounded-xl p-3 shadow-sm"><span class="text-xs">رقم 1</span><strong id="number1OrdersCount" class="block text-2xl">0</strong></button>
+<button type="button" data-order-filter="رقم 2" onclick="setOrderFilter(this.dataset.orderFilter)" class="admin-kpi rounded-xl p-3 shadow-sm"><span class="text-xs">رقم 2</span><strong id="number2OrdersCount" class="block text-2xl">0</strong></button>
 <button type="button" data-order-filter="مكتمل" onclick="setOrderFilter(this.dataset.orderFilter)" class="admin-kpi rounded-xl p-3 shadow-sm"><span class="text-xs">🟢 الطلبات المكتملة</span><strong id="completedOrdersCount" class="block text-2xl text-emerald-300">0</strong></button>
 <button type="button" data-order-filter="ملغاة / خطأ" onclick="setOrderFilter(this.dataset.orderFilter)" class="admin-kpi rounded-xl p-3 shadow-sm"><span class="text-xs">🔴 الطلبات الملغاة</span><strong id="cancelledOrdersCount" class="block text-2xl text-rose-300">0</strong></button>
 <button type="button" data-order-filter="all" onclick="setOrderFilter(this.dataset.orderFilter)" class="admin-kpi rounded-xl p-3 shadow-sm"><span class="text-xs">👥 إجمالي الزبائن</span><strong id="registeredUsersCount" class="block text-2xl text-blue-300">0</strong></button>
 <button type="button" onclick="refreshVisitorStats()" class="admin-kpi today-kpi rounded-xl p-3 shadow-sm"><span class="text-xs">📈 زوار اليوم</span><strong id="todayVisitorsCount" class="block text-2xl">—</strong><span class="text-xs">زوار اليوم 📈</span></button>
 <button type="button" onclick="refreshVisitorStats(); document.getElementById('visitorFilterNote').textContent='إحصائيات الزوار مستقلة عن الطلبات ولا تتوفر تصفية حسب الزائر.'" class="admin-kpi rounded-xl p-3 shadow-sm"><span class="text-xs">🌐 إجمالي الزوار</span><strong id="totalVisitorsCount" class="block text-2xl text-blue-300">—</strong></button>
                 </div>
-                <fieldset id="underNoteFilters" class="under-note-filters">
-                    <legend>تصفية حالات الطلب</legend>
-                    <button type="button" data-order-filter="تحت الملاحظة" onclick="setOrderFilter(this.dataset.orderFilter)">📝 تحت الملاحظة</button>
-                    <button type="button" data-order-filter="رقم 1" onclick="setOrderFilter(this.dataset.orderFilter)" class="note-level-1">رقم 1 · <strong id="number1OrdersCount">0</strong></button>
-                    <button type="button" data-order-filter="رقم 2" onclick="setOrderFilter(this.dataset.orderFilter)" class="note-level-2">رقم 2 · <strong id="number2OrdersCount">0</strong></button>
-                </fieldset>
                 <div id="customStatusStats" class="grid grid-cols-2 md:grid-cols-3 gap-3" aria-live="polite" hidden></div>
                 <p id="visitorFilterNote" class="text-xs text-slate-400" role="status"></p><p class="text-xs text-slate-400">المسجلون: أرقام الهاتف الأول الفريدة في الطلبيات الحالية.</p>
                 <button type="button" onclick="exportOrders()" class="rounded-xl px-4 py-3 bg-emerald-800 text-white font-bold">📥 تصدير إلى Excel / CSV</button>
@@ -1180,14 +1174,6 @@
                 const inner = document.createElement('div'); inner.className = 'order-collapse-inner'; const quickTags = document.createElement('div'); quickTags.className = 'order-quick-tags';
                 const tagsLabel = document.createElement('span'); tagsLabel.textContent = 'حالة مخصصة سريعة:'; quickTags.append(tagsLabel);
                 ['مهزش','نعودل مبعد','راكح','50%',''].forEach((tag,index) => { const action = document.createElement('button'); action.type = 'button'; action.textContent = tag || 'إزالة'; action.className = 'quick-tag tag-' + index; action.dataset.orderAction = ''; action.disabled = orderMutationBusy; action.addEventListener('click', () => mutateOrder('PATCH',raw,{customStatus:tag})); quickTags.append(action); });
-                [1,2].forEach(level => {
-                    const status = 'رقم ' + level;
-                    const action = document.createElement('button'); action.type = 'button'; action.textContent = status;
-                    action.className = 'quick-tag note-level-' + level; action.dataset.orderAction = '';
-                    action.setAttribute('aria-label', 'تعيين الحالة: ' + status);
-                    action.setAttribute('aria-pressed', String(normalizedStatus(raw.status) === status)); action.disabled = orderMutationBusy;
-                    action.addEventListener('click', () => mutateOrder('PATCH',raw,status)); quickTags.append(action);
-                });
                 const detailsGrid = document.createElement('div'); detailsGrid.className = 'order-details-grid';
                 detailsGrid.append(...middle.children, ...secondary.children);
                 inner.append(detailsGrid,quickTags); body.append(inner);
@@ -1511,14 +1497,10 @@
 </style>
 
 <style id="under-note-levels">
-#adminModal .under-note-filters{display:flex;flex-wrap:wrap;gap:6px;border:1px solid #cbd5e1;border-radius:12px;padding:10px;min-width:0}
-#adminModal .under-note-filters[hidden]{display:none}
-#adminModal .under-note-filters legend{font-size:12px;font-weight:700;padding-inline:4px}
-#adminModal .under-note-filters button{border:1px solid #cbd5e1;border-radius:8px;padding:7px 10px;font-size:12px;background:#f1f5f9;color:#334155;min-height:36px}
-#adminModal select[data-status="رقم 1"],#adminModal option[data-status="رقم 1"],#adminModal .note-level-1,#adminModal .under-note-filters .note-level-1{background:#fef3c7;color:#78350f;border-color:#d97706}
-#adminModal select[data-status="رقم 2"],#adminModal option[data-status="رقم 2"],#adminModal .note-level-2,#adminModal .under-note-filters .note-level-2{background:#fed7aa;color:#7c2d12;border-color:#c2410c}
-#adminModal .under-note-filters [aria-pressed="true"],#adminModal .quick-tag[aria-pressed="true"]{outline:2px solid #1d4ed8;outline-offset:2px}
-#adminModal .under-note-filters button:focus-visible,#adminModal .quick-tag:focus-visible{outline:2px solid #1d4ed8;outline-offset:2px}
+#adminModal select[data-status="رقم 1"],#adminModal option[data-status="رقم 1"]{background:#fef3c7;color:#78350f;border-color:#d97706}
+#adminModal select[data-status="رقم 2"],#adminModal option[data-status="رقم 2"]{background:#fed7aa;color:#7c2d12;border-color:#c2410c}
+#adminModal .quick-tag[aria-pressed="true"]{outline:2px solid #1d4ed8;outline-offset:2px}
+#adminModal .quick-tag:focus-visible{outline:2px solid #1d4ed8;outline-offset:2px}
 </style>
 
 </body>

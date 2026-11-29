@@ -1,8 +1,5 @@
 /* Presentation only. Form controls, submission scripts and validation stay unchanged. */
 body.registration-theme{--naftal-blue:#003b71;--naftal-yellow:#ffdc00;background:#edf3f9;color:#103354;font-family:Cairo,Tahoma,Arial,sans-serif}
-.registration-theme>header{background:var(--naftal-blue);border-bottom:5px solid var(--naftal-yellow)}
-.registration-theme>header .text-slate-400{color:#e0eafa}
-.registration-theme>header button{background:#07518e;border-color:#5484ae}
 #registrationHero{padding-block:32px 20px}
 #registrationHero h1{color:var(--naftal-blue);font-size:clamp(26px,4vw,42px)}
 #registrationHero h1 span{color:var(--naftal-blue);text-decoration:underline;text-decoration-color:var(--naftal-yellow);text-decoration-thickness:5px;text-underline-offset:9px}
@@ -44,4 +41,4 @@ body.registration-theme{--naftal-blue:#003b71;--naftal-yellow:#ffdc00;background
 #registrationSubmit:disabled{opacity:.65}
 .registration-theme>footer{background:var(--naftal-blue);color:#d7e5f2;border-top:5px solid var(--naftal-yellow)}
 .registration-theme>footer .text-slate-400,.registration-theme>footer .text-slate-500{color:#d7e5f2}
-@media(max-width:600px){#catalog>.space-y-6{grid-template-columns:1fr}#registrationHero{padding-top:24px}#form-section{padding-inline:12px}.registration-card-header{padding:20px}.registration-card-header .registration-card-label{width:100%;text-align:center}#form-section .registration-card>p{margin:18px 16px 0}#naftalForm{padding:20px 16px 24px}.registration-theme>header{position:relative}}
+@media(max-width:600px){#catalog>.space-y-6{grid-template-columns:1fr}#registrationHero{padding-top:24px}#form-section{padding-inline:12px}.registration-card-header{padding:20px}.registration-card-header .registration-card-label{width:100%;text-align:center}#form-section .registration-card>p{margin:18px 16px 0}#naftalForm{padding:20px 16px 24px}}
