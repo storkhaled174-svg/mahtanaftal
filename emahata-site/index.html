@@ -475,6 +475,8 @@
 <div class="admin-kpi registrations-kpi rounded-xl p-3 shadow-sm"><span class="text-xs">🗓️ تسجيلات اليوم</span><strong id="todayRegistrationsCount" class="block text-2xl">0</strong><span class="text-xs">بتوقيت الجزائر</span></div>
 <button type="button" data-order-filter="جديد" onclick="setOrderFilter(this.dataset.orderFilter)" class="admin-kpi rounded-xl p-3 shadow-sm"><span class="text-xs">🟡 الطلبات قيد الانتظار</span><strong id="pendingOrdersCount" class="block text-2xl">0</strong></button>
 <button type="button" data-order-filter="تحت الملاحظة" onclick="setOrderFilter(this.dataset.orderFilter)" class="admin-kpi rounded-xl p-3 shadow-sm"><span class="text-xs">📝 تحت الملاحظة</span><strong id="underNoteOrdersCount" class="block text-2xl">0</strong></button>
+<button type="button" data-order-filter="رقم 1" onclick="setOrderFilter(this.dataset.orderFilter)" class="admin-kpi rounded-xl p-3 shadow-sm"><span class="text-xs">رقم 1</span><strong id="number1OrdersCount" class="block text-2xl">0</strong></button>
+<button type="button" data-order-filter="رقم 2" onclick="setOrderFilter(this.dataset.orderFilter)" class="admin-kpi rounded-xl p-3 shadow-sm"><span class="text-xs">رقم 2</span><strong id="number2OrdersCount" class="block text-2xl">0</strong></button>
 <button type="button" data-order-filter="مكتمل" onclick="setOrderFilter(this.dataset.orderFilter)" class="admin-kpi rounded-xl p-3 shadow-sm"><span class="text-xs">🟢 الطلبات المكتملة</span><strong id="completedOrdersCount" class="block text-2xl text-emerald-300">0</strong></button>
 <button type="button" data-order-filter="ملغاة / خطأ" onclick="setOrderFilter(this.dataset.orderFilter)" class="admin-kpi rounded-xl p-3 shadow-sm"><span class="text-xs">🔴 الطلبات الملغاة</span><strong id="cancelledOrdersCount" class="block text-2xl text-rose-300">0</strong></button>
 <button type="button" data-order-filter="all" onclick="setOrderFilter(this.dataset.orderFilter)" class="admin-kpi rounded-xl p-3 shadow-sm"><span class="text-xs">👥 إجمالي الزبائن</span><strong id="registeredUsersCount" class="block text-2xl text-blue-300">0</strong></button>
@@ -772,7 +774,7 @@
             document.getElementById('adminModal').classList.add('hidden');
         }
         function markOrderStatsUnavailable() {
-            for (const id of ['totalOrdersCount','registeredUsersCount','completedOrdersCount','cancelledOrdersCount','pendingOrdersCount','underNoteOrdersCount','todayRegistrationsCount']) {
+            for (const id of ['totalOrdersCount','registeredUsersCount','completedOrdersCount','cancelledOrdersCount','pendingOrdersCount','underNoteOrdersCount','number1OrdersCount','number2OrdersCount','todayRegistrationsCount']) {
                 const counter = document.getElementById(id);
                 counter.textContent = '—';
                 counter.setAttribute('aria-label', 'غير متاح: تعذر تحميل البيانات');
@@ -810,11 +812,12 @@
                     return false;
                 }
                 const data = await response.json();
-                for (const id of ['totalOrdersCount','registeredUsersCount','completedOrdersCount','cancelledOrdersCount','pendingOrdersCount','underNoteOrdersCount','todayRegistrationsCount']) document.getElementById(id).removeAttribute('aria-label');
+                for (const id of ['totalOrdersCount','registeredUsersCount','completedOrdersCount','cancelledOrdersCount','pendingOrdersCount','underNoteOrdersCount','number1OrdersCount','number2OrdersCount','todayRegistrationsCount']) document.getElementById(id).removeAttribute('aria-label');
                 allOrders = data.orders.map(order => ({...order, displayNumber: String(Number(String(order.displayNumber).replace(/^NFT-/, '')))}));
                 for (const [id, key] of [['totalOrdersCount','total'],['registeredUsersCount','users'],['completedOrdersCount','completed'],['cancelledOrdersCount','cancelled']]) document.getElementById(id).textContent = data.stats[key];
                 document.getElementById('pendingOrdersCount').textContent = allOrders.filter(order => normalizedStatus(order.status) === 'جديد').length;
                 document.getElementById('underNoteOrdersCount').textContent = allOrders.filter(order => normalizedStatus(order.status) === 'تحت الملاحظة').length;
+                for (const level of [1,2]) document.getElementById('number' + level + 'OrdersCount').textContent = allOrders.filter(order => normalizedStatus(order.status) === 'رقم ' + level).length;
                 document.getElementById('todayRegistrationsCount').textContent = countTodayRegistrations(allOrders);
                 renderCustomStatusStats();
                 filterOrders();

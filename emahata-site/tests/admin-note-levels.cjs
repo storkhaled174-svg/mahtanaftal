@@ -83,10 +83,10 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
     assert.ok(!patchQuery.text.includes(status),'Status is a bound SQL value');
   }
   assert.equal(w.document.getElementById('underNoteFilters'),null);
-  assert.equal(w.document.getElementById('number1OrdersCount'),null);
-  assert.equal(w.document.getElementById('number2OrdersCount'),null);
+  assert.equal(w.document.getElementById('number1OrdersCount').textContent,'0');
+  assert.equal(w.document.getElementById('number2OrdersCount').textContent,'1');
   assert.equal(w.document.querySelectorAll('.note-level-1,.note-level-2').length,0);
-  assert.equal(w.document.querySelector('[data-order-filter="رقم 1"],[data-order-filter="رقم 2"]'),null);
+  assert.equal(w.document.querySelectorAll('[data-order-filter="رقم 1"],[data-order-filter="رقم 2"]').length,2);
   // An unsuccessful write keeps the persisted level, and re-enables the controls.
   failPatch = true;
   const alerts = []; w.alert = message => alerts.push(message);
@@ -141,6 +141,23 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
   await w.renderAdminOrders();
   assert.equal(w.document.getElementById('underNoteOrdersCount').textContent,'1');
   assert.equal(w.document.getElementById('pendingOrdersCount').textContent,'1');
+  for(const level of [1,2]) {
+    assert.equal(w.document.getElementById('number'+level+'OrdersCount').textContent,'1');
+    const card=w.document.querySelector('[data-order-filter="رقم '+level+'"]');
+    assert.equal(card.className,w.document.querySelector('[data-order-filter="تحت الملاحظة"]').className);
+    card.click();
+    assert.equal(card.getAttribute('aria-pressed'),'true');
+    assert.equal(w.document.querySelectorAll('.ultra-card').length,1);
+    assert.equal(w.document.querySelector('.ultra-card select').value,'رقم '+level);
+  }
+  w.markOrderStatsUnavailable();
+  for(const level of [1,2]) assert.equal(w.document.getElementById('number'+level+'OrdersCount').textContent,'—');
+  await w.renderAdminOrders();
+  for(const level of [1,2]) {
+    assert.equal(w.document.getElementById('number'+level+'OrdersCount').textContent,'1');
+    assert.equal(w.document.getElementById('number'+level+'OrdersCount').hasAttribute('aria-label'),false);
+  }
+
   w.setOrderFilter('تحت الملاحظة');
   assert.equal(w.document.querySelectorAll('.ultra-card').length,1);
   w.setOrderFilter('رقم 1');
@@ -150,5 +167,5 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
   assert.equal(w.document.documentElement.dir,'rtl');
   await flush();
   dom.window.close();
-  console.log('Independent numbered statuses PASS: dropdown-only controls, authenticated bound PATCH, reload, preserved notes, no additional counters/filters, exact filters, denial and public status.');
+  console.log('Independent numbered statuses PASS: dropdown-only controls, authenticated bound PATCH, reload, preserved notes, matching KPI cards and click filters, exact filters, denial and public status.');
 })().catch(error=>{dom.window.close();console.error(error);process.exitCode=1;});
