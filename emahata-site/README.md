@@ -37,3 +37,25 @@ Uses existing `mhatati_orders` columns (`id`, `data`, `order_sequence`, `created
 ## Verification limits
 
 Automated checks use synthetic records and mocked SQL only: signatures, expiry/tamper/rotation, auth, scoped queries, allowlist, live status changes, absent records, QR encode/decode, existing regressions. Real Neon readback, real admin login, customer submission, physical QR scan and printer/PDF output require a configured non-production environment and operator review. Do not seed or submit synthetic customer records to production. No production URLs/domains or settings are changed by this branch.
+
+## Maintenance mode
+
+Set server-side `MAINTENANCE_MODE=true` in Vercel and redeploy to close every
+page and API route (HTTP 503); assets are blocked except the two Arabic font files used by the maintenance screen; no storage or order configuration changes.
+Set it to `false` and redeploy to reopen the existing site.
+
+Set server-only sensitive `MAINTENANCE_UNLOCK_SECRET` yourself in Production and
+Preview. Never put its value in Git, client JavaScript, screenshots or PR text.
+Visit `/?unlock=<your-secret>` to receive a Secure, HttpOnly, SameSite=Strict
+browser-session cookie (signed, maximum 12 hours). The redirect removes the
+parameter from the address bar; treat the initial URL as a password, as browser
+history/infrastructure may still record it. Anyone holding it can bypass the
+maintenance gate; existing admin password authentication is still required.
+A missing secret leaves the public gate closed with no bypass. Rotating it
+revokes sessions. The maintenance page contains no navigation or unlock option.
+
+The submission script checks availability before either order destination.
+This does not disable Formcarry itself: direct requests to its public external
+endpoint, old cached code, other historic deployments and requests already in
+flight cannot be revoked by this deployment. Disabling Formcarry itself would
+require a separate operator action; its settings are intentionally untouched.

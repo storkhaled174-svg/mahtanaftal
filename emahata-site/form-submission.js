@@ -123,6 +123,12 @@
             municipality: document.getElementById('baladiya').selectedOptions[0]?.textContent || ''
         };
         try {
+            // Fail closed before either destination, including an already-open form.
+            const availability = await fetch('/api/maintenance-status', {cache:'no-store', credentials:'same-origin'});
+            if (!availability.ok) {
+                window.location.reload();
+                return;
+            }
             const payload = Object.fromEntries(fields);
             const databaseOrder = {
                 ...payload, orderNumber: pendingOrderNumber, date: pendingDate,

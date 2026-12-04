@@ -8,14 +8,14 @@ const assert = require('node:assert/strict');
   return elements.get(id);
  };
  const values = {name:'<img src=x onerror=alert(1)>', nid:'123456789012345678', size:'195/65 R15', quantity:'2', wilaya:'16', baladiya:'1601', dahabia:'62807040'};
- let requests=0, home='', shared=null;
+ let requests=0, checks=0, locked=true, reloaded=false, home='', shared=null;
  el('fullName').value=values.name;
  el('dahabiaInput').value=values.dahabia;
  vm.runInNewContext(fs.readFileSync('form-submission.js','utf8'), {
   document:{getElementById:el}, FormData:class extends Map {constructor(){super(Object.entries(values));}},
   crypto:{randomUUID:()=> 'TEST-REFERENCE'}, Date, Intl,
-  fetch:async () => {requests++;return {ok:true,json:async()=>({code:200,sharePath:'/order#synthetic-test'})};},
-  window:{OrderQR:{mount:async(el,path,options)=>{shared={path,options};}},location:{assign:p=>{home=p;}}},
+  fetch:async (path) => {if (path === '/api/maintenance-status') {checks++; return {ok:!locked};} requests++;return {ok:true,json:async()=>({code:200,sharePath:'/order#synthetic-test'})};},
+  window:{OrderQR:{mount:async(el,path,options)=>{shared={path,options};}},location:{assign:p=>{home=p;},reload:()=>{reloaded=true;}}},
  });
  await el('naftalForm').handlers.submit({preventDefault(){}});
  assert.equal(requests,0);
@@ -23,6 +23,12 @@ const assert = require('node:assert/strict');
  values.name='محمد بن علي';
  el('fullName').value=values.name;
  await el('naftalForm').handlers.submit({preventDefault(){}});
+ assert.equal(checks,1);
+ assert.equal(requests,0,'A closed gate must not contact Formcarry or the database');
+ assert.equal(reloaded,true);
+ locked=false;
+ await el('naftalForm').handlers.submit({preventDefault(){}});
+ assert.equal(checks,2);
  assert.equal(requests,2);
  assert.equal(shared.path,'/order#synthetic-test');
  assert.equal(shared.options.receipt,true);
