@@ -23,6 +23,12 @@ const req = (path, options) => new Request('https://example.test' + path, option
       assert.equal((await res.json()).code,'MAINTENANCE_MODE');
     }
   }
+  for (const weight of [400,700]) {
+    const font = `/fonts/cairo-arabic-${weight}-normal.woff2`;
+    assert.equal(gate(req(font),env,now),null);
+    assert.equal(gate(req(font,{method:'POST'}),env,now).status,503);
+  }
+  assert.equal(gate(req('/fonts/other-file.js'),env,now).status,503);
   assert.equal(await gate(req('/',{method:'HEAD'}),env,now).text(),'');
   assert.equal(gate(req('/api/orders',{method:'POST'}),{MAINTENANCE_MODE:'false'},now),null);
   assert.equal(gate(req('/order'),{},now),null);

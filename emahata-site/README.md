@@ -41,7 +41,7 @@ Automated checks use synthetic records and mocked SQL only: signatures, expiry/t
 ## Maintenance mode
 
 Set server-side `MAINTENANCE_MODE=true` in Vercel and redeploy to close every
-page, asset and API route (HTTP 503); no storage or order configuration changes.
+page and API route (HTTP 503); assets are blocked except the two Arabic font files used by the maintenance screen; no storage or order configuration changes.
 Set it to `false` and redeploy to reopen the existing site.
 
 Set server-only sensitive `MAINTENANCE_UNLOCK_SECRET` yourself in Production and
