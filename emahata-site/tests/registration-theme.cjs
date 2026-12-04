@@ -20,7 +20,9 @@ for(const file of ['form-submission.js','api/orders.js','tire-options.js','locat
     .replace("'تحت الملاحظة · 1','تحت الملاحظة · 2','رقم 1','رقم 2',",'')
     .replace("  if (data.status === 'تحت الملاحظة · 1') return {...data, status:'رقم 1'};\n",'')
     .replace("  if (data.status === 'تحت الملاحظة · 2') return {...data, status:'رقم 2'};\n",'')
-    .replace('status:effectiveOrder({status:b.status}).status','status:b.status');
+    .replace('status:effectiveOrder({status:b.status}).status','status:b.status')
+    // The only permitted submission change is the independently tested maintenance check.
+    .replace("            // Fail closed before either destination, including an already-open form.\n            const availability = await fetch('/api/maintenance-status', {cache:'no-store', credentials:'same-origin'});\n            if (!availability.ok) {\n                window.location.reload();\n                return;\n            }\n",'');
   assert.equal(normalized,cp.execFileSync('git',['show','731a9bd5e2fd8e20510e25d8b22116eefe96d50d:emahata-site/'+file],{encoding:'utf8'}));
 }
 const values=id=>Array.from(b.window.document.getElementById(id).options).map(o=>o.value).filter(Boolean);
@@ -43,4 +45,4 @@ for(const selector of ['body>header','#sideMenu','body>section','#catalog','#for
   assert.equal(b.window.document.querySelector(selector).outerHTML.replace(/\s+/g,' ').trim(),expected.querySelector(selector).outerHTML.replace(/\s+/g,' ').trim(),selector+' must retain original public layout');
 }
 dark.window.close();
-a.window.close();b.window.close();console.log('Registration theme PASS: exact form DOM, fields, options, non-admin scripts, validators and submission unchanged; API differs only by numbered status compatibility.');
+a.window.close();b.window.close();console.log('Registration theme PASS: exact form DOM, fields, options, non-admin scripts, validators unchanged; submission adds only maintenance preflight; API differs only by numbered status compatibility.');
