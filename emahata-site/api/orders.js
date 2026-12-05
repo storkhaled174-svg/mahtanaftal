@@ -54,7 +54,14 @@ module.exports = async (req, res) => {
     if (req.method === 'POST') {
       const b = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
       if (b && !validFullName(b.fullName)) return res.status(400).json({error:nameMessage, field:'fullName'});
-      if (!b || ['fullName','phone1','phone2','wilaya','baladiya','brand','size','quantity'].some(k => typeof b[k] !== 'string' || !b[k].trim() || b[k].length > 120) || !/^0\d{9}$/.test(b.phone1) || !/^0\d{9}$/.test(b.phone2) || !['Continental','Iris'].includes(b.brand) || !validQuantity(b.quantity)) return res.status(400).json({error:'Invalid order details'});
+      if (b) {
+        for (const field of ['phone1','phone2']) {
+          if (typeof b[field] !== 'string' || !/^(05|06|07)[0-9]{8}$/.test(b[field])) {
+            return res.status(400).json({error:'يجب أن يتكون رقم الهاتف من 10 أرقام ويبدأ بـ 05 أو 06 أو 07 فقط.', field});
+          }
+        }
+      }
+      if (!b || ['fullName','phone1','phone2','wilaya','baladiya','brand','size','quantity'].some(k => typeof b[k] !== 'string' || !b[k].trim() || b[k].length > 120) || !['Continental','Iris'].includes(b.brand) || !validQuantity(b.quantity)) return res.status(400).json({error:'Invalid order details'});
       const cardValidation = validateCustomId(b.dahabia);
       if (cardValidation !== true) return res.status(400).json({error:cardValidation, field:'dahabia'});
       order = { ...b }; // Preserve every submitted field, including future form additions.

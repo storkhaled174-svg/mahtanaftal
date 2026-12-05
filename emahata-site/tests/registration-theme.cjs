@@ -3,6 +3,12 @@ const {JSDOM}=require('jsdom');
 const original=cp.execFileSync('git',['show','731a9bd5e2fd8e20510e25d8b22116eefe96d50d:emahata-site/index.html'],{encoding:'utf8'});
 const current=fs.readFileSync('index.html','utf8');
 const a=new JSDOM(original),b=new JSDOM(current);
+// Only the two requested phone controls differ from the historical form.
+// Their stricter constraints and behavior are checked in phone-validation.cjs.
+for (const id of ['phone1','phone2']) {
+  b.window.document.getElementById(id).parentElement.replaceWith(a.window.document.getElementById(id).parentElement.cloneNode(true));
+}
+b.window.document.querySelector('script[src="phone-validation.js"]').remove();
 const form=doc=>doc.window.document.getElementById('naftalForm').outerHTML;
 assert.equal(form(a),form(b),'Entire registration form and every field must be unchanged');
 // The header/drawer markup remains exactly the historical layout, with no theme overrides.
@@ -21,6 +27,9 @@ for(const file of ['form-submission.js','api/orders.js','tire-options.js','locat
     .replace("  if (data.status === 'تحت الملاحظة · 1') return {...data, status:'رقم 1'};\n",'')
     .replace("  if (data.status === 'تحت الملاحظة · 2') return {...data, status:'رقم 2'};\n",'')
     .replace('status:effectiveOrder({status:b.status}).status','status:b.status')
+    // New registration-only phone guard is behavior-tested independently.
+    .replace(/      if \(b\) \{\n        for \(const field of \['phone1','phone2'\]\) \{[\s\S]*?\n      \}\n/, '')
+    .replace(" || !['Continental','Iris'].includes(b.brand)", file === 'api/orders.js' ? " || !/^0\\d{9}$/.test(b.phone1) || !/^0\\d{9}$/.test(b.phone2) || !['Continental','Iris'].includes(b.brand)" : " || !['Continental','Iris'].includes(b.brand)")
     // The only permitted submission change is the independently tested maintenance check.
     .replace("            // Fail closed before either destination, including an already-open form.\n            const availability = await fetch('/api/maintenance-status', {cache:'no-store', credentials:'same-origin'});\n            if (!availability.ok) {\n                window.location.reload();\n                return;\n            }\n",'');
   const historical = cp.execFileSync('git',['show','731a9bd5e2fd8e20510e25d8b22116eefe96d50d:emahata-site/'+file],{encoding:'utf8'});
