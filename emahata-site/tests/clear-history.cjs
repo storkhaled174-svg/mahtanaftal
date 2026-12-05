@@ -1,0 +1,53 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const {createRequire} = require('node:module');
+const realRequire = createRequire(require('node:path').resolve('api/clear-history.js'));
+process.env.STATS_RESET_AT = '2026-12-05T21:00:00.000Z';
+const cutoff = process.env.STATS_RESET_AT;
+const queries = [];
+let transactions = 0, fail = false;
+const sql = (parts,...values) => {const q = {text:parts.join('?'), values}; queries.push(q); return q;};
+sql.transaction = async q => {
+  transactions++;
+  assert.equal(q.length,3);
+  assert.match(q[0].text,/DELETE FROM mhatati_orders WHERE created_at < \?::timestamptz/);
+  assert.match(q[1].text,/DELETE FROM mhatati_visitors WHERE last_seen < \?::timestamptz/);
+  assert.ok(q.every(x => x.values.every(v => v === cutoff)), 'Client may not choose deletion scope');
+  assert.doesNotMatch(q.map(x=>x.text).join(' '),/TRUNCATE|DROP|ALTER|RESTART|CASCADE/);
+  if (fail) throw new Error('private diagnostic must not escape');
+  return [[{deleted:'1038'}],[{deleted:'81'}],[{old_orders:'0',old_visitors:'0'}]];
+};
+const context = {module:{exports:{}},process:{env:{DATABASE_URL:'mock',ADMIN_PASSWORD:'synthetic'}},require:n=>n==='@neondatabase/serverless'?{neon:()=>sql}:realRequire(n)};
+vm.runInNewContext(fs.readFileSync('api/clear-history.js','utf8'),context);
+const headers = {authorization:'Bearer synthetic',host:'test.example',origin:'https://test.example','sec-fetch-site':'same-origin','content-type':'application/json'};
+async function call(overrides={}) {
+ let status,body;
+ await context.module.exports({method:'POST',headers,body:{confirm:'DELETE OLD HISTORY',cutoff},...overrides},{setHeader(){},status(s){status=s;return this;},json(b){body=b;}});
+ return {status,body};
+}
+(async()=>{
+ assert.equal((await call({method:'GET'})).status,405);
+ assert.equal((await call({headers:{...headers,authorization:''}})).status,401);
+ assert.equal((await call({headers:{...headers,origin:'https://other.example'}})).status,403);
+ assert.equal((await call({headers:{...headers,'content-type':'text/plain'}})).status,415);
+ assert.equal((await call({body:'{'})).status,400);
+ assert.equal((await call({body:{confirm:'DELETE OLD HISTORY',cutoff:'2099-01-01T00:00:00.000Z'}})).status,409);
+ assert.equal((await call({body:{cutoff}})).status,409);
+ assert.equal(transactions,0);
+ delete process.env.STATS_RESET_AT;
+ assert.equal((await call()).status,503);
+ process.env.STATS_RESET_AT = cutoff;
+ const result = await call();
+ assert.equal(result.status,200);
+ assert.equal(result.body.deletedOrders,1038);
+ assert.equal(result.body.remainingOldOrders,0);
+ assert.equal(result.body.remainingOldVisitors,0);
+ fail = true;
+ const failure = await call();
+ assert.equal(failure.status,503);
+ assert.ok(!failure.body.ok);
+ assert.ok(!JSON.stringify(failure.body).includes('private diagnostic'));
+ delete process.env.STATS_RESET_AT;
+ console.log('Cleanup PASS: admin auth, same origin, JSON, exact server cutoff, confirmation, atomic transaction, scoped deletes, readback and safe failure.');
+})().catch(e=>{console.error(e);process.exitCode=1;});

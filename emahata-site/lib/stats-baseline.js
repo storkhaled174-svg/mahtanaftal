@@ -1,4 +1,5 @@
-// A counter boundary only: never deletes, archives, or hides stored records.
+// Launch boundary for the active order list, exports and statistics.
+// Reads never delete history; the separate authenticated cleanup is explicit.
 function statsResetAt() {
   const value = process.env.STATS_RESET_AT;
   if (!value) return null;

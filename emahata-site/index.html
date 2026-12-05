@@ -486,6 +486,8 @@
                 <div id="customStatusStats" class="grid grid-cols-2 md:grid-cols-3 gap-3" aria-live="polite" hidden></div>
                 <p id="visitorFilterNote" class="text-xs text-slate-400" role="status"></p><p class="text-xs text-slate-400">المسجلون: أرقام الهاتف الأول الفريدة في الطلبيات المحتسبة منذ نقطة البداية.</p>
                 <button type="button" onclick="exportOrders()" class="rounded-xl px-4 py-3 bg-emerald-800 text-white font-bold">📥 تصدير إلى Excel / CSV</button>
+                <button id="clearHistoryButton" type="button" onclick="clearOldHistory()" class="rounded-xl px-4 py-3 bg-red-900 text-white font-bold" hidden>حذف السجل السابق لنقطة البداية نهائياً</button>
+                <p id="clearHistoryResult" class="text-xs text-slate-300" role="status"></p>
                 <p id="statsBaselineNote" class="text-xs text-slate-400" role="status"></p>
                 <span id="filteredCountText" class="text-xs" role="status"></span>
                 <label class="orders-page-size">عدد الطلبات في الصفحة
@@ -774,6 +776,8 @@
             clearInterval(adminRefreshTimer);
             adminPassword = '';
             allOrders = [];
+            activeLaunchBoundary = null;
+            document.getElementById('clearHistoryResult').textContent = '';
             renderedOrdersSnapshot = null;
             document.getElementById('ordersContainer').textContent = '';
             document.getElementById('adminDetails').close();
@@ -840,8 +844,10 @@
                 adminOrdersLoaded = true;
                 allOrders = data.orders.map(order => ({...order, displayNumber: String(Number(String(order.displayNumber).replace(/^NFT-/, '')))}));
                 const countedOrders = allOrders.filter(order => order.countsTowardStats !== false);
+                activeLaunchBoundary = data.statsResetAt || null;
+                document.getElementById('clearHistoryButton').hidden = !activeLaunchBoundary;
                 document.getElementById('statsBaselineNote').textContent = data.statsResetAt
-                    ? 'العدادات منذ ' + formatOrderDate(data.statsResetAt) + ' (الجزائر). القائمة والتصدير يشملان السجل القديم والجديد؛ الطلبيات القديمة لا تدخل في العدادات.'
+                    ? 'العدادات منذ ' + formatOrderDate(data.statsResetAt) + ' (الجزائر). القائمة والتصدير والعدادات تشمل التسجيلات الجديدة فقط. السجل السابق مستبعد، وليس محذوفاً إلا بعد تأكيد المسح النهائي.'
                     : 'القائمة والعدادات تشملان كامل السجل.';
                 for (const [id, key] of [['totalOrdersCount','total'],['registeredUsersCount','users'],['completedOrdersCount','completed'],['cancelledOrdersCount','cancelled']]) document.getElementById(id).textContent = data.stats[key];
                 document.getElementById('pendingOrdersCount').textContent = countedOrders.filter(order => normalizedStatus(order.status) === 'جديد').length;
@@ -949,7 +955,7 @@
             const counts = new Map();
             orders.forEach(order => {
                 const label = String(order.customStatus || '').trim();
-                if (label) counts.set(label, (counts.get(label) || 0) + 1);
+                if (label && !/^تحت الملاحظة\s*[·:–-]\s*[12١٢]$/.test(label)) counts.set(label, (counts.get(label) || 0) + 1);
             });
             return counts;
         }
@@ -1015,6 +1021,7 @@
         const statusLabels = {'جديد':'🟡 قيد الانتظار','تحت الملاحظة':'📝 تحت الملاحظة','رقم 1':'رقم 1','رقم 2':'رقم 2','مكتمل':'🟢 مكتملة','ملغاة / خطأ':'🔴 ملغاة'};
         const expandedOrders = new Set();
         let orderMutationBusy = false;
+        let activeLaunchBoundary = null;
         function normalizedStatus(status) {
             if (status === 'تحت الملاحظة · 1') return 'رقم 1';
             if (status === 'تحت الملاحظة · 2') return 'رقم 2';
@@ -1042,6 +1049,33 @@
                 return true;
             } catch (error) { alert(error.message || 'تعذر الاتصال بالخادم.'); return false; }
             finally {
+                orderMutationBusy = false;
+                renderedOrdersSnapshot = null;
+                if (adminPassword) { await renderAdminOrders(); adminRefreshTimer = setInterval(refreshVisibleAdmin,5000); }
+            }
+        }
+        async function clearOldHistory() {
+            if (orderMutationBusy || !adminPassword || !activeLaunchBoundary) return;
+            const cutoff = activeLaunchBoundary;
+            if (!confirm('حذف نهائي لكل الطلبات وبيانات الزوار الأقدم من ' + formatOrderDate(cutoff) + '؟ لن تُحذف التسجيلات الجديدة. لا يشمل Formcarry أو النسخ الاحتياطية. لا يمكن التراجع.')) return;
+            if (prompt('للتأكيد اكتب: حذف السجل القديم') !== 'حذف السجل القديم') return;
+            orderMutationBusy = true;
+            clearInterval(adminRefreshTimer);
+            const button = document.getElementById('clearHistoryButton');
+            const output = document.getElementById('clearHistoryResult');
+            button.disabled = true;
+            output.textContent = 'جاري المسح والتحقق...';
+            try {
+                await adminOrdersRequest;
+                const response = await fetch('/api/clear-history', {method:'POST', credentials:'same-origin', headers:{Authorization:'Bearer '+adminPassword,'Content-Type':'application/json'}, body:JSON.stringify({confirm:'DELETE OLD HISTORY',cutoff})});
+                if (response.status === 401) { closeAdmin(); throw new Error('يرجى تسجيل الدخول مجدداً.'); }
+                if (!response.ok) throw new Error('تعذر تأكيد المسح. تحقق من اتصال Neon ثم أعد المحاولة؛ الطلبات الجديدة محفوظة.');
+                const result = await response.json();
+                if (!result.ok || result.remainingOldOrders !== 0 || result.remainingOldVisitors !== 0) throw new Error('لم يكتمل التحقق من خلو السجل القديم.');
+                output.textContent = `تم حذف ${result.deletedOrders} طلب قديم و${result.deletedVisitors} سجل زائر قديم. المتبقي من السجل القديم: 0. التسجيلات والزيارات الجديدة لا تُحذف.`;
+            } catch (error) { output.textContent = error.message; }
+            finally {
+                button.disabled = false;
                 orderMutationBusy = false;
                 renderedOrdersSnapshot = null;
                 if (adminPassword) { await renderAdminOrders(); adminRefreshTimer = setInterval(refreshVisibleAdmin,5000); }

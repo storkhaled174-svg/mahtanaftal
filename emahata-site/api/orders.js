@@ -104,7 +104,7 @@ module.exports = async (req, res) => {
     }
     const { statsResetAt, countsTowardStats } = require('../lib/stats-baseline');
     const resetAt = statsResetAt();
-    const rows = await sql`SELECT data, order_sequence, created_at FROM mhatati_orders ORDER BY created_at DESC, order_sequence DESC`;
+    const rows = await sql`SELECT data, order_sequence, created_at FROM mhatati_orders WHERE (${resetAt}::timestamptz IS NULL OR created_at >= ${resetAt}::timestamptz) ORDER BY created_at DESC, order_sequence DESC`;
     if (req.query && req.query.dashboard === '1') {
       // Compute counters from the same result snapshot as the displayed orders.
       const orders = rows.map(r => ({...effectiveOrder(r.data), displayNumber:'NFT-' + String(r.order_sequence).padStart(6,'0'), registeredAt:r.created_at, countsTowardStats:countsTowardStats(r.created_at, resetAt)}));

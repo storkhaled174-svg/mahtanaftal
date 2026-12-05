@@ -19,7 +19,7 @@ let lastQuery = '';
 const sql = async (parts,...values) => {
   lastQuery = parts.join('?');
   assert.ok(!/DELETE|UPDATE|INSERT|ALTER|CREATE|TRUNCATE/.test(lastQuery), 'Dashboard reads must never mutate records');
-  return rows;
+  return rows.filter(r => !values[0] || new Date(r.created_at) >= new Date(values[0]));
 };
 const sandbox = {module:{exports:{}},process:{env:{ADMIN_PASSWORD:'synthetic',DATABASE_URL:'mock'}},require:name => name === '@neondatabase/serverless' ? {neon:()=>sql} : require(name)};
 vm.runInNewContext(fs.readFileSync('api/orders.js','utf8'),sandbox);
@@ -32,13 +32,13 @@ async function getDashboard(authorization = 'Bearer synthetic') {
 (async () => {
   const initial = await getDashboard();
   assert.equal(initial.status,200);
-  assert.equal(initial.body.orders.length,6);
+  assert.equal(initial.body.orders.length,0);
   assert.equal(initial.body.stats.total,0);
   assert.equal(initial.body.stats.users,0);
   assert.equal(initial.body.stats.completed,0);
   assert.equal(initial.body.stats.cancelled,0);
   assert.ok(initial.body.orders.every(o => o.countsTowardStats === false));
-  assert.ok(!/WHERE|LIMIT/.test(lastQuery), 'Full list cannot be scoped to the baseline');
+  assert.ok(lastQuery.includes('created_at >= ?::timestamptz'), 'Server must exclude old rows before transfer');
   assert.equal((await getDashboard('')).status,401);
   const dom = new JSDOM(fs.readFileSync('index.html','utf8'),{runScripts:'outside-only',url:'https://test.example'});
   const w = dom.window;
@@ -49,15 +49,41 @@ async function getDashboard(authorization = 'Bearer synthetic') {
     w.testLogin();
     w.fetch = async url => ({ok:true,json:async()=>url.includes('visitors') ? {total:0,today:0} : (await getDashboard()).body});
     await w.renderAdminOrders();
-    assert.equal(w.document.querySelectorAll('.ultra-card').length,6);
+    assert.equal(w.document.querySelectorAll('.ultra-card').length,0);
     for (const id of ['totalOrdersCount','registeredUsersCount','completedOrdersCount','cancelledOrdersCount','pendingOrdersCount','underNoteOrdersCount','number1OrdersCount','number2OrdersCount','todayRegistrationsCount']) assert.equal(w.document.getElementById(id).textContent,'0',id);
-    assert.equal(w.document.getElementById('customStatusStats').textContent,'قديم0');
+    assert.equal(w.document.getElementById('customStatusStats').textContent,'');
+    assert.equal(w.document.getElementById('clearHistoryButton').hidden,false);
+    let cleanupCalls = 0;
+    const readFetch = w.fetch;
+    w.fetch = async (url,options) => {
+      if (url !== '/api/clear-history') return readFetch(url,options);
+      cleanupCalls++;
+      assert.equal(options.method,'POST');
+      assert.equal(JSON.parse(options.body).cutoff,reset);
+      return {ok:true,json:async()=>({ok:true,deletedOrders:6,deletedVisitors:3,remainingOldOrders:0,remainingOldVisitors:0})};
+    };
+    w.confirm = () => false;
+    await w.clearOldHistory();
+    assert.equal(cleanupCalls,0);
+    w.confirm = () => true; w.prompt = () => 'incorrect';
+    await w.clearOldHistory();
+    assert.equal(cleanupCalls,0);
+    w.prompt = () => 'حذف السجل القديم';
+    await w.clearOldHistory();
+    assert.equal(cleanupCalls,1);
+    assert.match(w.document.getElementById('clearHistoryResult').textContent,/المتبقي من السجل القديم: 0/);
+    w.document.getElementById('adminDetails').close = () => {};
+    w.closeAdmin(); w.testLogin();
+    await w.renderAdminOrders();
+    const counts = w.customStatusCounts([{customStatus:'تحت الملاحظة · 1'},{customStatus:'تحت الملاحظة · 2'},{customStatus:'متابعة'}]);
+    assert.equal(counts.size,1);
+    assert.equal(counts.get('متابعة'),1);
     // Leave a deliberate stale search/status/page filter; the next stored order clears it.
     w.setOrderFilter('مكتمل');
     w.document.getElementById('searchInput').value = 'not-found'; w.filterOrders();
     rows.unshift({data:{id:'new',status:'جديد',fullName:'جديد',phone1:'0660000001',date:'2000-01-01T00:00:00Z'},created_at:new Date(Math.max(Date.now(),Date.parse(reset))).toISOString(),order_sequence:7});
     await w.renderAdminOrders();
-    assert.equal(w.document.querySelectorAll('.ultra-card').length,7);
+    assert.equal(w.document.querySelectorAll('.ultra-card').length,1);
     assert.equal(w.document.querySelector('.ultra-card').textContent.includes('جديد'),true);
     assert.equal(w.document.getElementById('searchInput').value,'');
     assert.equal(w.document.getElementById('ordersPageSize').value,'10');
@@ -69,20 +95,20 @@ async function getDashboard(authorization = 'Bearer synthetic') {
       await w.renderAdminOrders();
       assert.equal(w.document.getElementById(id).textContent,'1',status);
       assert.equal(w.document.getElementById('totalOrdersCount').textContent,'1');
-      assert.equal(w.document.querySelectorAll('.ultra-card').length,7);
+      assert.equal(w.document.querySelectorAll('.ultra-card').length,1);
     }
-    rows.push(...Array.from({length:24},(_,i)=>({data:{id:'extra'+i,status:'جديد'},created_at:'2026-12-04T00:00:00Z',order_sequence:8+i})));
+    rows.push(...Array.from({length:24},(_,i)=>({data:{id:'extra'+i,status:'جديد'},created_at:reset,order_sequence:8+i})));
     await w.renderAdminOrders();
     assert.equal(w.document.querySelectorAll('.ultra-card').length,10,'Default page bounds rendered cards');
     w.changeOrdersPageSize('all');
-    assert.equal(w.document.querySelectorAll('.ultra-card').length,31,'All-record mode remains available');
-    assert.equal((await getDashboard()).body.stats.total,1);
+    assert.equal(w.document.querySelectorAll('.ultra-card').length,25,'All-record mode remains available');
+    assert.equal((await getDashboard()).body.stats.total,25);
     w.changeOrdersPageSize('10');
     assert.equal(w.document.querySelectorAll('.ultra-card').length,10,'Explicit pagination remains available');
     w.resetAdminOrderView(); w.filterOrders();
     assert.equal(w.document.querySelectorAll('.ultra-card').length,10);
     w.changeOrdersPageSize('all');
-    assert.equal(w.document.querySelectorAll('.ultra-card').length,31);
+    assert.equal(w.document.querySelectorAll('.ultra-card').length,25);
     const source = fs.readFileSync('api/visitors.js','utf8');
     let visitorQuery, visitorValues;
     const visitorSql = async (parts,...values) => {visitorQuery=parts.join('?');visitorValues=values;return [{total:'0',today:'0'}];};
@@ -95,5 +121,5 @@ async function getDashboard(authorization = 'Bearer synthetic') {
     assert.deepEqual(visitorValues,[reset,reset]);
     assert.ok(visitorQuery.includes('Africa/Algiers'));
   } finally {await new Promise(resolve => setImmediate(resolve));w.close();delete process.env.STATS_RESET_AT;}
-  console.log('Baseline PASS: complete historical list, zero counters, new arrivals, all statuses, server dates, explicit filters and non-destructive visitor query.');
+  console.log('Launch PASS: empty active list, zero counters, excluded historical notes, new arrivals, all statuses, server dates, pagination and visitor boundary.');
 })().catch(error=>{console.error(error);process.exitCode=1;});
