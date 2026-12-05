@@ -60,33 +60,45 @@ endpoint, old cached code, other historic deployments and requests already in
 flight cannot be revoked by this deployment. Disabling Formcarry itself would
 require a separate operator action; its settings are intentionally untouched.
 
-## Non-destructive statistics baseline
+## Clean launch and explicit history cleanup
 
-`STATS_RESET_AT` is an optional server-only UTC ISO timestamp (for example
-`2026-12-05T21:00:00.000Z`). Set it once in Production and redeploy. Do not
-advance it on routine releases. Missing configuration retains all-time counts;
-invalid configuration fails the statistics read rather than displaying false zeros.
-This changes counters only: no migration, deletion, ID resequencing, backup export,
-or Formcarry configuration change is performed. Historical orders remain in Neon
-and in the complete admin list and CSV export, including all statuses and notes.
-Formcarry-only records not present in Neon are not imported by this change.
+`STATS_RESET_AT` is the server-only UTC ISO launch boundary. Set it **once** in
+Production and redeploy this version. Do not advance it on routine releases.
+The active list, search, pagination, CSV and order/customer/status counters all
+use database `created_at >= STATS_RESET_AT`. Historical rows are excluded in
+SQL, not downloaded and hidden by the browser. Missing configuration retains
+all-time records; invalid configuration reports an error, never fabricated zeros.
+Today's registrations use Africa/Algiers. Visitor totals use `last_seen` since
+the same boundary; a returning browser counts when it visits again. Real new
+traffic may legitimately make counters nonzero immediately after launch.
 
-Order counters use database `created_at`, not a customer-supplied date. Every
-status counter and the unique-phone customer count use the same baseline. Old
-orders remain visible but do not enter new counters even when edited. Dynamic
-note cards remain visible (with zero new orders where applicable). Algeria's
-calendar day is used for today's registrations and visitors.
+This rollout **does not delete historical data automatically**. To permanently
+remove it, sign into the existing admin dashboard and use
+**حذف السجل السابق لنقطة البداية نهائياً**. Read the warning, accept it, then type
+**حذف السجل القديم**. The POST `/api/clear-history` requires the existing admin
+password, exact same origin, JSON, an explicit confirmation and the server's
+current boundary. There is no unauthenticated reset URL, new secret, build hook,
+or deletion on GET/poll/page load. Both tables are cleaned atomically with scoped
+DELETE queries; orders received since launch and recently active visitor hashes
+survive even if cleanup is retried. The response verifies remaining old rows.
+If the database fails, the UI reports failure, not success. Use only the current
+production deployment for cleanup. Older deployments may still expose history
+until cleanup; existing old signed order links stop working after row deletion.
 
-Visitor counters include unique existing visitor hashes with `last_seen` on or
-after the baseline. A returning visitor's first post-baseline visit therefore
-counts again in the new period, without deleting their existing row or cookies.
-These are browser/visitor counts, not pageviews; existing bot/admin exclusions
-and the ten-second visitor tracking delay are unchanged.
+The alternative operator SQL is `scripts/clear-order-history.sql`. Its timestamp
+is fixed for this release: verify it against Production STATS_RESET_AT before
+execution. It is never run by the build. No tables, integration, sequences,
+configuration or Formcarry forms are removed. External Formcarry copies,
+exports, mail and provider backups are outside this operation.
 
-Opening administration shows all stored orders, with empty search and no status
-filter. Pagination (10/20) is opt-in. The existing five-second poll updates the
-list/counters; a newly detected order resets search/status/page selection so it
-cannot be hidden by an old filter. Status changes use the existing authenticated
-write path and trigger a reload. Real Formcarry delivery and production admin
-readback must be checked separately from synthetic local tests; never submit
-fake customer records to production as a test.
+The six independent statuses, notes, copy/call/edit/delete, compact details,
+search and 10/20/all pagination remain. Legacy combined numbered statuses are
+normalized on read, never offered in the selector; combined old note labels
+cannot create duplicate KPI cards. Display numbers derive from the active list;
+technical record identifiers/sequences remain stable to avoid collisions.
+
+Automated tests use synthetic records and mocked SQL only. They verify the empty
+launch list/counters, all statuses and new arrivals, pagination, auth/origin and
+confirmation rejection, scoped atomic cleanup and safe error reporting. Real
+production counts, admin login and deletion readback require application access;
+no fake customer/visitor records are created by testing.

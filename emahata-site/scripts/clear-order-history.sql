@@ -1,20 +1,19 @@
--- DESTRUCTIVE, ONE-TIME operator action. NOT run by build or application requests.
--- Select the production database connected to mhatati-site / mhatati-orders first.
--- This deletes ALL rows in these two application tables at lock acquisition.
--- New writes wait briefly for COMMIT, then are saved normally. Never rerun after
--- accepting new traffic. No CASCADE: unexpected dependencies cause a safe failure.
--- Formcarry copies, exports, emails and provider backups are NOT erased here.
--- Do not delete the database, integration, schema, configuration or Formcarry form.
+-- Explicit, one-time operator cleanup for this release only.
+-- Verify this timestamp equals Production STATS_RESET_AT before executing.
+-- New orders and visitors active since launch survive; no Formcarry/backups touched.
+-- Prefer the authenticated dashboard cleanup button, which reads its server cutoff.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 SET LOCAL statement_timeout = '30s';
-TRUNCATE TABLE ONLY public.mhatati_orders, ONLY public.mhatati_visitors
-  CONTINUE IDENTITY RESTRICT;
+DELETE FROM public.mhatati_orders
+WHERE created_at < '2026-12-05T22:06:54.672Z'::timestamptz;
+DELETE FROM public.mhatati_visitors
+WHERE last_seen < '2026-12-05T22:06:54.672Z'::timestamptz;
 SELECT
-  (SELECT COUNT(*) FROM public.mhatati_orders) AS remaining_orders,
-  (SELECT COUNT(*) FROM public.mhatati_visitors) AS remaining_visitors,
-  clock_timestamp() AS cleared_at;
+ (SELECT COUNT(*) FROM public.mhatati_orders WHERE created_at < '2026-12-05T22:06:54.672Z'::timestamptz) AS remaining_old_orders,
+ (SELECT COUNT(*) FROM public.mhatati_visitors WHERE last_seen < '2026-12-05T22:06:54.672Z'::timestamptz) AS remaining_old_visitors,
+ (SELECT COUNT(*) FROM public.mhatati_orders) AS current_orders,
+ (SELECT COUNT(*) FROM public.mhatati_visitors) AS current_visitors;
 COMMIT;
--- Both counts above must be 0. Later real orders/visits may legitimately increase them.
--- Keep technical sequences monotonic; dashboard numbering is already calculated
--- from the visible list. Existing signed links to deleted orders return not found.
+-- The first two counts must be zero. New real traffic can increase current counts.
+-- Keep technical sequences monotonic; dashboard display numbers start at 1.
