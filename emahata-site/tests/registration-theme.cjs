@@ -26,7 +26,14 @@ for(const file of ['form-submission.js','api/orders.js','tire-options.js','locat
   const historical = cp.execFileSync('git',['show','731a9bd5e2fd8e20510e25d8b22116eefe96d50d:emahata-site/'+file],{encoding:'utf8'});
   // The independently tested dashboard read block is not registration behavior.
   const withoutDashboardRead = text => text.replace(/    (?:const \{ statsResetAt|const rows = await sql`SELECT data, order_sequence)[\s\S]*?(?=  } catch \(err\) \{)/, '');
-  assert.equal(file === 'api/orders.js' ? withoutDashboardRead(normalized) : normalized, file === 'api/orders.js' ? withoutDashboardRead(historical) : historical);
+  if (file === 'form-submission.js') {
+    // Submission orchestration is intentionally changed and behavior-tested in
+    // reliable-submission.cjs; every original field validator remains identical.
+    const validators = text => text.slice(0,text.indexOf('    let pendingOrderNumber'));
+    assert.equal(validators(normalized),validators(historical));
+  } else {
+    assert.equal(file === 'api/orders.js' ? withoutDashboardRead(normalized) : normalized, file === 'api/orders.js' ? withoutDashboardRead(historical) : historical);
+  }
 }
 const values=id=>Array.from(b.window.document.getElementById(id).options).map(o=>o.value).filter(Boolean);
 assert.deepEqual(values('quantitySelect'),['1','2','3','4']);
@@ -48,4 +55,4 @@ for(const selector of ['body>header','#sideMenu','body>section','#catalog','#for
   assert.equal(b.window.document.querySelector(selector).outerHTML.replace(/\s+/g,' ').trim(),expected.querySelector(selector).outerHTML.replace(/\s+/g,' ').trim(),selector+' must retain original public layout');
 }
 dark.window.close();
-a.window.close();b.window.close();console.log('Registration theme PASS: exact form DOM, fields, options, non-admin scripts, validators unchanged; submission adds only maintenance preflight; registration API writes unchanged; dashboard reads covered separately.');
+a.window.close();b.window.close();console.log('Registration theme PASS: exact form DOM, fields, options, non-admin scripts, validators unchanged; submission validators preserved; orchestration tested independently; registration API writes unchanged; dashboard reads covered separately.');
