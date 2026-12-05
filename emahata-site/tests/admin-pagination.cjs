@@ -13,5 +13,7 @@ assert.equal(reindex(rows.slice(10,20),10)[0].displayNumber,'11');
 assert.ok(html.includes('oninput="resetOrderPage()"'));
 assert.ok(html.includes('currentOrderFilter = status;\n            currentOrderPage = 1;'));
 assert.ok(html.includes("currentCustomStatusFilter = label; currentOrderFilter = 'all'; currentOrderPage = 1;"));
-assert.ok(html.includes("ordersPageSize = value === '20' ? 20 : 10;\n            resetOrderPage();"));
+assert.ok(html.includes("ordersPageSize = value === 'all' ? 'all' : value === '20' ? 20 : 10;\n            resetOrderPage();"));
 console.log('Pagination sizes, page clamping, filtering resets, empty list and continuous numbering passed.');
+
+p=paginate(rows,5,'all');assert.equal(p.items.length,29);assert.equal(p.page,1);assert.equal(p.pages,1);

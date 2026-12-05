@@ -102,17 +102,20 @@ module.exports = async (req, res) => {
       try {sharePath = require('../lib/order-share').sharePath(order.id);} catch {}
       return res.status(inserted.length ? 201 : 200).json({id:order.id, sharePath});
     }
-    const rows = await sql`SELECT data, order_sequence FROM mhatati_orders ORDER BY created_at DESC  `;
+    const { statsResetAt, countsTowardStats } = require('../lib/stats-baseline');
+    const resetAt = statsResetAt();
+    const rows = await sql`SELECT data, order_sequence, created_at FROM mhatati_orders ORDER BY created_at DESC, order_sequence DESC`;
     if (req.query && req.query.dashboard === '1') {
       // Compute counters from the same result snapshot as the displayed orders.
-      const orders = rows.map(r => ({...effectiveOrder(r.data), displayNumber:'NFT-' + String(r.order_sequence).padStart(6,'0')}));
+      const orders = rows.map(r => ({...effectiveOrder(r.data), displayNumber:'NFT-' + String(r.order_sequence).padStart(6,'0'), registeredAt:r.created_at, countsTowardStats:countsTowardStats(r.created_at, resetAt)}));
+      const countedOrders = orders.filter(o => o.countsTowardStats);
       const stats = {
-        total: orders.length,
-        users: new Set(orders.map(o => String(o.phone1 || '').trim()).filter(Boolean)).size,
-        completed: orders.filter(o => o.status === 'مكتمل').length,
-        cancelled: orders.filter(o => o.status === 'ملغاة / خطأ').length
+        total: countedOrders.length,
+        users: new Set(countedOrders.map(o => String(o.phone1 || '').trim()).filter(Boolean)).size,
+        completed: countedOrders.filter(o => o.status === 'مكتمل').length,
+        cancelled: countedOrders.filter(o => o.status === 'ملغاة / خطأ').length
       };
-      return res.status(200).json({orders, stats});
+      return res.status(200).json({orders, stats, statsResetAt:resetAt});
     }
     return res.status(200).json(rows.map(r=>({...effectiveOrder(r.data), displayNumber:'NFT-' + String(r.order_sequence).padStart(6,'0')})));
   } catch (err) {

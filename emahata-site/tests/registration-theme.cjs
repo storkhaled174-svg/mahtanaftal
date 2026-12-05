@@ -15,7 +15,7 @@ assert.ok(!fs.readFileSync('registration-theme.css','utf8').includes('.registrat
 const scripts=dom=>Array.from(dom.window.document.querySelectorAll('script')).filter(el=>!el.textContent.includes('let allOrders =')).map(el=>el.outerHTML);
 assert.deepEqual(scripts(a),scripts(b),'Script sources and inline behavior must stay identical');
 for(const file of ['form-submission.js','api/orders.js','tire-options.js','location-picker.js','locations.js']) {
-  // Only the status compatibility additions may differ; all registration/API behavior stays byte-identical.
+  // Status compatibility and dashboard SELECT/counter logic may differ; registration writes stay byte-identical.
   const normalized = fs.readFileSync(file,'utf8')
     .replace("'تحت الملاحظة · 1','تحت الملاحظة · 2','رقم 1','رقم 2',",'')
     .replace("  if (data.status === 'تحت الملاحظة · 1') return {...data, status:'رقم 1'};\n",'')
@@ -23,7 +23,10 @@ for(const file of ['form-submission.js','api/orders.js','tire-options.js','locat
     .replace('status:effectiveOrder({status:b.status}).status','status:b.status')
     // The only permitted submission change is the independently tested maintenance check.
     .replace("            // Fail closed before either destination, including an already-open form.\n            const availability = await fetch('/api/maintenance-status', {cache:'no-store', credentials:'same-origin'});\n            if (!availability.ok) {\n                window.location.reload();\n                return;\n            }\n",'');
-  assert.equal(normalized,cp.execFileSync('git',['show','731a9bd5e2fd8e20510e25d8b22116eefe96d50d:emahata-site/'+file],{encoding:'utf8'}));
+  const historical = cp.execFileSync('git',['show','731a9bd5e2fd8e20510e25d8b22116eefe96d50d:emahata-site/'+file],{encoding:'utf8'});
+  // The independently tested dashboard read block is not registration behavior.
+  const withoutDashboardRead = text => text.replace(/    (?:const \{ statsResetAt|const rows = await sql`SELECT data, order_sequence)[\s\S]*?(?=  } catch \(err\) \{)/, '');
+  assert.equal(file === 'api/orders.js' ? withoutDashboardRead(normalized) : normalized, file === 'api/orders.js' ? withoutDashboardRead(historical) : historical);
 }
 const values=id=>Array.from(b.window.document.getElementById(id).options).map(o=>o.value).filter(Boolean);
 assert.deepEqual(values('quantitySelect'),['1','2','3','4']);
@@ -45,4 +48,4 @@ for(const selector of ['body>header','#sideMenu','body>section','#catalog','#for
   assert.equal(b.window.document.querySelector(selector).outerHTML.replace(/\s+/g,' ').trim(),expected.querySelector(selector).outerHTML.replace(/\s+/g,' ').trim(),selector+' must retain original public layout');
 }
 dark.window.close();
-a.window.close();b.window.close();console.log('Registration theme PASS: exact form DOM, fields, options, non-admin scripts, validators unchanged; submission adds only maintenance preflight; API differs only by numbered status compatibility.');
+a.window.close();b.window.close();console.log('Registration theme PASS: exact form DOM, fields, options, non-admin scripts, validators unchanged; submission adds only maintenance preflight; registration API writes unchanged; dashboard reads covered separately.');
