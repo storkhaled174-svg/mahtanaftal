@@ -22,7 +22,8 @@ module.exports = async (req, res) => {
   try {
     const sql = neon(process.env.DATABASE_URL);
     if (req.method === 'GET') {
-      const rows = await sql`SELECT COUNT(*)::text AS total, COUNT(*) FILTER (WHERE (last_seen AT TIME ZONE 'Africa/Algiers')::date = (NOW() AT TIME ZONE 'Africa/Algiers')::date)::text AS today FROM mhatati_visitors`;
+      const resetAt = require('../lib/stats-baseline').statsResetAt();
+      const rows = await sql`SELECT COUNT(*)::text AS total, COUNT(*) FILTER (WHERE (last_seen AT TIME ZONE 'Africa/Algiers')::date = (NOW() AT TIME ZONE 'Africa/Algiers')::date)::text AS today FROM mhatati_visitors WHERE (${resetAt}::timestamptz IS NULL OR last_seen >= ${resetAt}::timestamptz)`;
       return res.status(200).json({ total: rows[0].total, today: rows[0].today });
     }
     const secret = String(process.env.ADMIN_PASSWORD).trim();

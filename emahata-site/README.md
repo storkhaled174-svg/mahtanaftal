@@ -59,3 +59,34 @@ This does not disable Formcarry itself: direct requests to its public external
 endpoint, old cached code, other historic deployments and requests already in
 flight cannot be revoked by this deployment. Disabling Formcarry itself would
 require a separate operator action; its settings are intentionally untouched.
+
+## Non-destructive statistics baseline
+
+`STATS_RESET_AT` is an optional server-only UTC ISO timestamp (for example
+`2026-12-05T21:00:00.000Z`). Set it once in Production and redeploy. Do not
+advance it on routine releases. Missing configuration retains all-time counts;
+invalid configuration fails the statistics read rather than displaying false zeros.
+This changes counters only: no migration, deletion, ID resequencing, backup export,
+or Formcarry configuration change is performed. Historical orders remain in Neon
+and in the complete admin list and CSV export, including all statuses and notes.
+Formcarry-only records not present in Neon are not imported by this change.
+
+Order counters use database `created_at`, not a customer-supplied date. Every
+status counter and the unique-phone customer count use the same baseline. Old
+orders remain visible but do not enter new counters even when edited. Dynamic
+note cards remain visible (with zero new orders where applicable). Algeria's
+calendar day is used for today's registrations and visitors.
+
+Visitor counters include unique existing visitor hashes with `last_seen` on or
+after the baseline. A returning visitor's first post-baseline visit therefore
+counts again in the new period, without deleting their existing row or cookies.
+These are browser/visitor counts, not pageviews; existing bot/admin exclusions
+and the ten-second visitor tracking delay are unchanged.
+
+Opening administration shows all stored orders, with empty search and no status
+filter. Pagination (10/20) is opt-in. The existing five-second poll updates the
+list/counters; a newly detected order resets search/status/page selection so it
+cannot be hidden by an old filter. Status changes use the existing authenticated
+write path and trigger a reload. Real Formcarry delivery and production admin
+readback must be checked separately from synthetic local tests; never submit
+fake customer records to production as a test.
