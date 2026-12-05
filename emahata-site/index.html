@@ -697,6 +697,9 @@
         // حفظ الطلبات في هذا المتصفح فقط
         let adminPassword = '';
         let adminRefreshTimer;
+        let adminOrdersRequest = null;
+        let adminSession = 0;
+        let renderedOrdersSnapshot = null;
         function escapeHtml(value) {
             return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
         }
@@ -755,7 +758,7 @@
                     try { localStorage.setItem('mhatati_admin_device', '1'); } catch {}
                     document.getElementById('adminModal').classList.remove('hidden');
                     clearInterval(adminRefreshTimer);
-                    adminRefreshTimer = setInterval(renderAdminOrders, 5000);
+                    adminRefreshTimer = setInterval(refreshVisibleAdmin, 5000);
                 } else adminPassword = '';
             } catch (error) {
                 console.error('[admin] Opening dashboard failed', error);
@@ -764,12 +767,14 @@
             }
         }
         function closeAdmin() {
+            adminSession++;
             expandedOrders.clear();
             resetAdminOrderView();
             expandFilteredOrders = false;
             clearInterval(adminRefreshTimer);
             adminPassword = '';
             allOrders = [];
+            renderedOrdersSnapshot = null;
             document.getElementById('ordersContainer').textContent = '';
             document.getElementById('adminDetails').close();
             document.getElementById('adminDetailContent').replaceChildren();
@@ -793,15 +798,26 @@
             }).length;
         }
         async function renderAdminOrders() {
+            // Focus, visibility and the timer may fire together. Share one read.
+            if (adminOrdersRequest) return adminOrdersRequest;
+            adminOrdersRequest = loadAdminOrders().finally(() => { adminOrdersRequest = null; });
+            return adminOrdersRequest;
+        }
+        async function loadAdminOrders() {
+            const requestPassword = adminPassword;
+            const requestSession = adminSession;
             if (document.activeElement && document.activeElement.classList.contains("custom-status-input")) return;
             try {
                 const response = await fetch('/api/orders?dashboard=1', {headers:{Authorization:'Bearer '+adminPassword}, cache:'no-store'});
+                if (adminPassword !== requestPassword || adminSession !== requestSession) return false;
                 if (!response.ok) {
                     if (response.status === 401) {
                         closeAdmin();
                         alert('❌ كلمة سر الإدارة غير صحيحة.');
                     } else {
                         const failure = await response.json().catch(() => ({}));
+                        if (adminPassword !== requestPassword || adminSession !== requestSession) return false;
+                        renderedOrdersSnapshot = null;
                         markOrderStatsUnavailable();
                         const reason = failure.code === 'DATABASE_QUOTA_EXCEEDED'
                             ? 'تعذر تحميل الطلبات والإحصاءات لأن قاعدة Neon تجاوزت حصة الاستخدام. يلزم رفع الحصة أو ترقية خطة قاعدة البيانات. هذا الخطأ لا يعني أن عدد التسجيلات صفر أو أنها حُذفت.'
@@ -815,6 +831,8 @@
                     return false;
                 }
                 const data = await response.json();
+                if (adminPassword !== requestPassword || adminSession !== requestSession) return false;
+                const snapshot = JSON.stringify(data);
                 for (const id of ['totalOrdersCount','registeredUsersCount','completedOrdersCount','cancelledOrdersCount','pendingOrdersCount','underNoteOrdersCount','number1OrdersCount','number2OrdersCount','todayRegistrationsCount']) document.getElementById(id).removeAttribute('aria-label');
                 const previousIds = new Set(allOrders.map(order => order.id));
                 const newOrderArrived = adminOrdersLoaded && data.orders.some(order => !previousIds.has(order.id));
@@ -830,11 +848,17 @@
                 document.getElementById('underNoteOrdersCount').textContent = countedOrders.filter(order => normalizedStatus(order.status) === 'تحت الملاحظة').length;
                 for (const level of [1,2]) document.getElementById('number' + level + 'OrdersCount').textContent = countedOrders.filter(order => normalizedStatus(order.status) === 'رقم ' + level).length;
                 document.getElementById('todayRegistrationsCount').textContent = countTodayRegistrations(countedOrders);
-                renderCustomStatusStats();
-                filterOrders();
+                // Keep daily counters fresh, but do not rebuild unchanged cards every five seconds.
+                if (snapshot !== renderedOrdersSnapshot) {
+                    renderCustomStatusStats();
+                    filterOrders();
+                    renderedOrdersSnapshot = snapshot;
+                }
                 refreshVisitorStats();
                 return true;
             } catch (err) {
+                if (adminPassword !== requestPassword || adminSession !== requestSession) return false;
+                renderedOrdersSnapshot = null;
                 markOrderStatsUnavailable();
                 console.error('[admin] Loading or rendering dashboard failed', err);
                 const reason = 'تعذر تحميل لوحة التحكم: ' + err.message;
@@ -999,6 +1023,9 @@
             clearInterval(adminRefreshTimer);
             document.querySelectorAll('[data-order-action]').forEach(el => el.disabled = true);
             try {
+                // Finish any earlier read before writing, so its old snapshot cannot win.
+                await adminOrdersRequest;
+                if (!adminPassword) return false;
                 const response = await fetch('/api/orders', {method, headers:{Authorization:'Bearer '+adminPassword,'Content-Type':'application/json'}, body:JSON.stringify({id:order.id,...(typeof status === 'object' ? status : {status})})});
                 if (response.status === 401) { closeAdmin(); alert('انتهت صلاحية الدخول. يرجى تسجيل الدخول مجدداً.'); return; }
                 if (!response.ok) throw new Error('تعذر حفظ التغيير. يرجى المحاولة مجدداً.');
@@ -1006,7 +1033,8 @@
             } catch (error) { alert(error.message || 'تعذر الاتصال بالخادم.'); return false; }
             finally {
                 orderMutationBusy = false;
-                if (adminPassword) { await renderAdminOrders(); adminRefreshTimer = setInterval(renderAdminOrders,5000); }
+                renderedOrdersSnapshot = null;
+                if (adminPassword) { await renderAdminOrders(); adminRefreshTimer = setInterval(refreshVisibleAdmin,5000); }
             }
         }
         function formatOrderDate(value) {

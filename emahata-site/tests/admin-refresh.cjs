@@ -1,0 +1,54 @@
+const fs = require('node:fs');
+const assert = require('node:assert/strict');
+const {JSDOM} = require('jsdom');
+const dom = new JSDOM(fs.readFileSync('index.html','utf8'), {runScripts:'outside-only', url:'https://test.example'});
+const w = dom.window;
+const source = [...w.document.scripts].find(s => s.textContent.includes('let allOrders =')).textContent;
+w.eval(source + '\nwindow.loginForTest = () => {adminPassword="synthetic";};');
+w.HTMLDialogElement.prototype.close = function() {};
+w.alert = message => {throw new Error(message);};
+let data = {orders:[],stats:{total:0,users:0,completed:0,cancelled:0},statsResetAt:null};
+let calls = 0, release;
+let wait = false;
+w.fetch = async url => {
+  if (url.includes('visitors')) return {ok:true,json:async()=>({total:0,today:0})};
+  calls++;
+  if (wait) await new Promise(resolve => {release=resolve;});
+  return {ok:true,json:async()=>structuredClone(data)};
+};
+(async () => {
+  w.loginForTest();
+  wait = true;
+  const first = w.renderAdminOrders(), second = w.renderAdminOrders();
+  assert.equal(calls,1,'Concurrent focus/timer reads share one request');
+  release();
+  await Promise.all([first,second]);
+  wait = false;
+  for (const id of ['totalOrdersCount','registeredUsersCount','todayRegistrationsCount','pendingOrdersCount','underNoteOrdersCount','number1OrdersCount','number2OrdersCount','cancelledOrdersCount','completedOrdersCount','todayVisitorsCount','totalVisitorsCount']) {
+    assert.equal(w.document.getElementById(id).textContent,'0',id);
+  }
+  assert.equal(w.document.querySelectorAll('.ultra-card').length,0);
+  data = {orders:[{id:'new',displayNumber:'NFT-000001',fullName:'طلب جديد',status:'جديد',phone1:'0550000001',registeredAt:new Date().toISOString()}],stats:{total:1,users:1,completed:0,cancelled:0},statsResetAt:null};
+  await w.renderAdminOrders();
+  const card = w.document.querySelector('.ultra-card');
+  assert.ok(card,'New order appears on the next refresh');
+  assert.equal(w.document.getElementById('pendingOrdersCount').textContent,'1');
+  assert.equal(w.document.getElementById('todayRegistrationsCount').textContent,'1');
+  await w.renderAdminOrders();
+  assert.equal(w.document.querySelector('.ultra-card'),card,'Unchanged data preserves existing DOM');
+  data.orders[0].status = 'رقم 1';
+  await w.renderAdminOrders();
+  assert.notEqual(w.document.querySelector('.ultra-card'),card,'Status changes still rebuild the view');
+  assert.equal(w.document.getElementById('number1OrdersCount').textContent,'1');
+  const before = calls;
+  Object.defineProperty(w.document,'visibilityState',{value:'hidden',configurable:true});
+  w.refreshVisibleAdmin();
+  assert.equal(calls,before,'Background tabs do not poll');
+  wait = true;
+  const pending = w.renderAdminOrders();
+  w.closeAdmin();
+  release();
+  await pending;
+  assert.equal(w.document.querySelectorAll('.ultra-card').length,0,'An old response cannot repopulate a closed dashboard');
+  console.log('Refresh PASS: empty/zero view, new arrival, shared requests, stable DOM, status refresh, hidden tab and stale-session protection.');
+})().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>w.close());

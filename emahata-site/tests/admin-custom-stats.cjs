@@ -15,5 +15,5 @@ assert.equal(ctx.matchesOrderFilter(rows[2],'all','مهزش'),false);
 assert.equal(ctx.matchesOrderFilter({status:'مكتمل'},'مكتمل',null),true);
 assert.equal(ctx.customStatusCounts([{customStatus:'  راكح  '}]).get('راكح'),1);
 assert.ok(html.includes('container.hidden = counts.size === 0'));
-assert.ok(html.includes('renderCustomStatusStats();\n                filterOrders();'));
+assert.match(html, /renderCustomStatusStats\(\);\s+filterOrders\(\);/);
 console.log('Custom status counts, zero removal, exact filtering and refresh passed.');
