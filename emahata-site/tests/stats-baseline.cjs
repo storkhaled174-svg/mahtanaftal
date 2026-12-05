@@ -60,7 +60,7 @@ async function getDashboard(authorization = 'Bearer synthetic') {
     assert.equal(w.document.querySelectorAll('.ultra-card').length,7);
     assert.equal(w.document.querySelector('.ultra-card').textContent.includes('جديد'),true);
     assert.equal(w.document.getElementById('searchInput').value,'');
-    assert.equal(w.document.getElementById('ordersPageSize').value,'all');
+    assert.equal(w.document.getElementById('ordersPageSize').value,'10');
     assert.equal(w.document.getElementById('totalOrdersCount').textContent,'1');
     assert.equal(w.document.getElementById('registeredUsersCount').textContent,'1');
     assert.equal(w.document.getElementById('todayRegistrationsCount').textContent,'1','Server receipt time wins over client date');
@@ -73,11 +73,15 @@ async function getDashboard(authorization = 'Bearer synthetic') {
     }
     rows.push(...Array.from({length:24},(_,i)=>({data:{id:'extra'+i,status:'جديد'},created_at:'2026-12-04T00:00:00Z',order_sequence:8+i})));
     await w.renderAdminOrders();
-    assert.equal(w.document.querySelectorAll('.ultra-card').length,31,'No default truncation at 10 or 20');
+    assert.equal(w.document.querySelectorAll('.ultra-card').length,10,'Default page bounds rendered cards');
+    w.changeOrdersPageSize('all');
+    assert.equal(w.document.querySelectorAll('.ultra-card').length,31,'All-record mode remains available');
     assert.equal((await getDashboard()).body.stats.total,1);
     w.changeOrdersPageSize('10');
     assert.equal(w.document.querySelectorAll('.ultra-card').length,10,'Explicit pagination remains available');
     w.resetAdminOrderView(); w.filterOrders();
+    assert.equal(w.document.querySelectorAll('.ultra-card').length,10);
+    w.changeOrdersPageSize('all');
     assert.equal(w.document.querySelectorAll('.ultra-card').length,31);
     const source = fs.readFileSync('api/visitors.js','utf8');
     let visitorQuery, visitorValues;

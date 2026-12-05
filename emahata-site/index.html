@@ -489,7 +489,7 @@
                 <p id="statsBaselineNote" class="text-xs text-slate-400" role="status"></p>
                 <span id="filteredCountText" class="text-xs" role="status"></span>
                 <label class="orders-page-size">عدد الطلبات في الصفحة
-                    <select id="ordersPageSize" onchange="changeOrdersPageSize(this.value)"><option value="all" selected>جميع التسجيلات</option><option value="10">10 تسجيلات</option><option value="20">20 تسجيل</option></select>
+                    <select id="ordersPageSize" onchange="changeOrdersPageSize(this.value)"><option value="all">جميع التسجيلات</option><option value="10" selected>10 تسجيلات</option><option value="20">20 تسجيل</option></select>
                 </label>
                 <!-- خانة البحث المباشر -->
                 <div class="relative"><span class="absolute right-4 top-3" aria-hidden="true">🔍</span>
@@ -893,14 +893,14 @@
         let currentOrderFilter = 'all';
         let currentCustomStatusFilter = null;
         let currentOrderPage = 1;
-        let ordersPageSize = 'all';
+        let ordersPageSize = 10;
         let adminOrdersLoaded = false;
         function resetAdminOrderView() {
             currentOrderFilter = 'all';
             currentCustomStatusFilter = null;
             currentOrderPage = 1;
-            ordersPageSize = 'all';
-            document.getElementById('ordersPageSize').value = 'all';
+            ordersPageSize = 10;
+            document.getElementById('ordersPageSize').value = '10';
             document.getElementById('searchInput').value = '';
         }
         function paginateOrders(orders, page, size) {
@@ -931,7 +931,17 @@
                 controls.append(button);
             }
             addButton('السابق',result.page - 1,result.page === 1);
-            for (let page = 1; page <= result.pages; page++) addButton(String(page),page,false,page === result.page);
+            // A bounded window avoids creating thousands of pagination buttons.
+            const visiblePages = new Set([1, result.pages]);
+            for (let page = Math.max(1, result.page - 1); page <= Math.min(result.pages, result.page + 1); page++) visiblePages.add(page);
+            let previousPage = 0;
+            for (const page of [...visiblePages].sort((a,b) => a-b)) {
+                if (previousPage && page > previousPage + 1) {
+                    const gap = document.createElement('span'); gap.textContent = '…'; gap.setAttribute('aria-hidden','true'); controls.append(gap);
+                }
+                addButton(String(page),page,false,page === result.page);
+                previousPage = page;
+            }
             addButton('التالي',result.page + 1,result.page === result.pages);
             nav.append(summary,controls); container.append(nav);
         }
@@ -1158,7 +1168,7 @@
         function displayOrders(ordersList, offset = 0) {
             const container = document.getElementById('ordersContainer');
             container.replaceChildren();
-            if (!ordersList.length) { container.textContent = 'لا توجد طلبيات مطابقة.'; return; }
+            if (!ordersList.length) { container.textContent = allOrders.length ? 'لا توجد طلبيات مطابقة.' : 'لا توجد طلبيات بعد. القائمة جاهزة لاستقبال الطلبات الجديدة.'; return; }
             const wrapper = document.createElement('div'); wrapper.className = 'orders-table-wrapper';
             const table = document.createElement('table'); table.className = 'orders-table w-full text-right text-sm';
             table.innerHTML = '<caption class="text-right font-bold p-3">الطلبات المخزنة في قاعدة بيانات الموقع</caption><thead class="bg-slate-800"><tr><th class="p-3">🆔 رقم الطلبية</th><th class="p-3">👤 الاسم واللقب</th><th class="p-3">📞 رقم الهاتف</th><th class="p-3">📍 الولاية</th><th class="p-3">📅 تاريخ وساعة الطلب</th><th class="p-3">⚙️ حالة الطلب</th><th class="p-3">الإجراءات</th></tr></thead>';
@@ -1553,6 +1563,35 @@
 #adminModal select[data-status="رقم 2"],#adminModal option[data-status="رقم 2"]{background:#fed7aa;color:#7c2d12;border-color:#c2410c}
 #adminModal .quick-tag[aria-pressed="true"]{outline:2px solid #1d4ed8;outline-offset:2px}
 #adminModal .quick-tag:focus-visible{outline:2px solid #1d4ed8;outline-offset:2px}
+</style>
+
+<style id="admin-mobile-readable">
+#adminModal .admin-shell,#adminModal .ultra-orders,#adminModal .card-heading>*,#adminModal .order-summary,#adminModal .order-identity{min-width:0;max-width:100%;box-sizing:border-box}
+#adminModal .order-summary{width:100%}
+#adminModal .order-identity{flex:1;flex-wrap:wrap}
+#adminModal .order-identity .ultra-name{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.7}
+#adminModal .copy-value{min-width:0;max-width:100%;flex-wrap:wrap;overflow:visible}
+#adminModal .copy-value>span[dir="ltr"],#adminModal .card-meta-item>span[dir="ltr"]{direction:ltr;unicode-bidi:isolate;display:inline-block;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;max-width:100%}
+#adminModal .order-details-grid .card-phone-row .copy-value{direction:ltr;justify-content:flex-start;flex-wrap:wrap;gap:8px}
+#adminModal .card-phone-row .copy-value>span[dir="ltr"]{flex:0 0 auto;white-space:nowrap;letter-spacing:normal;font-variant-numeric:tabular-nums;font-size:14px}
+#adminModal .quick-copy{flex-shrink:0;min-height:44px}
+#adminModal .card-meta-item{min-width:0;flex-wrap:wrap}
+#adminModal .card-meta-item>span{white-space:normal;overflow-wrap:anywhere}
+#adminModal .card-heading>.ultra-actions{flex-wrap:wrap;min-width:0;max-width:100%;gap:6px}
+#adminModal .card-heading>.ultra-actions button,#adminModal .order-toggle{min-width:44px;min-height:44px}
+#adminModal .orders-page-size{flex-wrap:wrap}
+@media(max-width:640px){
+#adminModal .card-heading{grid-template-columns:minmax(0,1fr);gap:10px}
+#adminModal .card-heading>.order-summary{grid-column:1;grid-row:1}
+#adminModal .card-heading>.status-control{grid-column:1;grid-row:2;justify-self:stretch;width:100%;min-width:0}
+#adminModal .card-heading>.status-control select{width:100%;min-height:44px}
+#adminModal .card-heading>.ultra-actions{grid-column:1;grid-row:3;justify-self:stretch;justify-content:flex-start}
+#adminModal .order-details-grid{grid-template-columns:minmax(0,1fr)}
+#adminModal .order-details-grid>.card-phone-row{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+#adminModal .order-details-grid>.card-phone-row .ultra-actions{margin:0}
+#adminModal .orders-pagination{padding:10px}
+#adminModal .pagination-controls button{min-width:44px;min-height:44px}
+}
 </style>
 
 </body>
