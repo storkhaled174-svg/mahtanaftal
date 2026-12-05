@@ -1,0 +1,21 @@
+const fs=require('node:fs'),assert=require('node:assert/strict'),{JSDOM}=require('jsdom');
+const html=fs.readFileSync('index.html','utf8');
+const dom=new JSDOM(html,{runScripts:'outside-only',url:'https://preview.example.test'}),w=dom.window,d=w.document;
+w.eval([...d.scripts].find(s=>s.textContent.includes('let allOrders =')).textContent);
+const row={id:'NFT-2026-AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA',fullName:'طلب تجريبي طويل',phone1:'0550000001',phone2:'0660000002',status:'جديد',wilaya:'الجزائر',baladiya:'باب الزوار',brand:'Iris',size:'205/55 R16',quantity:'2',nid:'298765432109876543',dahabia:'62807040',expiry:'12/30',customStatus:'ملاحظة تجريبية'};
+w.displayOrders([row]);
+const card=d.querySelector('.ultra-card'),toggle=card.querySelector('.order-toggle'),body=card.querySelector('.order-collapse');
+assert.equal(toggle.getAttribute('aria-expanded'),'false');assert.ok(body.inert);
+const actions=card.querySelector('.card-heading>.ultra-actions');
+assert.equal(actions.children.length,4);
+assert.equal(actions.querySelector('a').getAttribute('href'),'tel:0550000001');
+assert.ok(actions.querySelector('[aria-label="نسخ الهاتف الأول"]'));
+assert.ok(actions.querySelector('[aria-label^="حذف"]'));
+toggle.click();assert.equal(toggle.getAttribute('aria-expanded'),'true');assert.equal(body.inert,false);
+for(const v of [row.phone1,row.phone2,row.wilaya,row.baladiya,row.brand,row.size,row.quantity,row.nid,row.dahabia,row.expiry,row.customStatus])assert.ok(body.textContent.includes(v),v);
+assert.ok(body.querySelector('[aria-label="QR / بطاقة الطلبية"]'));
+toggle.click();assert.equal(toggle.getAttribute('aria-expanded'),'false');assert.equal(body.inert,true);
+// Clicking KPI/status filters must no longer force every detail panel open.
+assert.ok(!html.includes('expandFilteredOrders = true'));
+assert.deepEqual([...card.querySelector('select').options].slice(0,6).map(o=>o.value),['جديد','تحت الملاحظة','رقم 1','رقم 2','مكتمل','ملغاة / خطأ']);
+dom.window.close();console.log('Compact cards PASS: default collapsed, all fields, four quick actions, independent statuses, retained QR/note and expand/collapse.');

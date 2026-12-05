@@ -984,7 +984,7 @@
                 card.addEventListener('click', () => {
                     currentCustomStatusFilter = label; currentOrderFilter = 'all'; currentOrderPage = 1;
                     document.getElementById('searchInput').value = '';
-                    expandFilteredOrders = true; expandedOrders.clear(); filterOrders();
+                    expandFilteredOrders = false; expandedOrders.clear(); filterOrders();
                 });
                 card.append(title, number); container.append(card);
             });
@@ -994,7 +994,7 @@
             currentOrderFilter = status;
             currentOrderPage = 1;
             currentCustomStatusFilter = null;
-            expandFilteredOrders = true;
+            expandFilteredOrders = false;
             expandedOrders.clear();
             document.getElementById('searchInput').value = '';
             filterOrders();
@@ -1228,7 +1228,7 @@
                 card.setAttribute('aria-label', 'الطلب ' + (raw.displayNumber || raw.orderNumber || raw.id));
                 const top = document.createElement('div'); top.className = 'ultra-line';
                 const id = orderCell('رقم الطلب', raw.displayNumber, true).firstChild;
-                const name = document.createElement('strong'); name.className = 'ultra-name'; name.textContent = raw.fullName || '—';
+                const name = document.createElement('strong'); name.className = 'ultra-name'; name.textContent = raw.fullName || '—'; name.title = raw.fullName || '—';
                 const mobileStatus = createStatusControl(raw);
                 top.classList.add('card-heading');
                 const summary = document.createElement('div'); summary.className = 'order-summary';
@@ -1272,7 +1272,9 @@
                 ['مهزش','نعودل مبعد','راكح','50%',''].forEach((tag,index) => { const action = document.createElement('button'); action.type = 'button'; action.textContent = tag || 'إزالة'; action.className = 'quick-tag tag-' + index; action.dataset.orderAction = ''; action.disabled = orderMutationBusy; action.addEventListener('click', () => mutateOrder('PATCH',raw,{customStatus:tag})); quickTags.append(action); });
                 const detailsGrid = document.createElement('div'); detailsGrid.className = 'order-details-grid';
                 detailsGrid.append(...middle.children, ...secondary.children);
-                inner.append(detailsGrid,quickTags); body.append(inner);
+                const noteControls = document.createElement('div'); noteControls.className = 'status-control detail-note-controls';
+                [...mobileStatus.children].filter(child => child.tagName !== 'SELECT').forEach(child => noteControls.append(child));
+                inner.append(detailsGrid,noteControls,quickTags); body.append(inner);
                 toggle.setAttribute('aria-controls', body.id);
                 function setExpanded(open) {
                     card.classList.toggle('is-expanded', open); body.inert = !open;
@@ -1281,6 +1283,9 @@
                     if (open) expandedOrders.add(raw.id); else expandedOrders.delete(raw.id);
                 }
                 setExpanded(expandedOrders.has(raw.id));
+                mobileStatus.querySelector('select').addEventListener('change', event => {
+                    if (event.target.value === 'custom') { setExpanded(true); noteControls.querySelector('input').focus(); }
+                });
                 top.addEventListener('click', event => {
                     if (event.target.closest('button, select, input, a')) return;
                     setExpanded(!card.classList.contains('is-expanded'));
@@ -1289,7 +1294,17 @@
                 const headerActions = document.createElement('div'); headerActions.className = 'ultra-actions'; const editNote = document.createElement('button'); editNote.type = 'button'; editNote.textContent = '✎'; editNote.title = 'تعديل الملاحظة'; editNote.setAttribute('aria-label','تعديل الملاحظة');
                 editNote.addEventListener('click', () => { const select = mobileStatus.querySelector('select'); select.value = 'custom'; select.dispatchEvent(new Event('change')); });
                 const receiptButton=document.createElement('button');receiptButton.type='button';receiptButton.textContent='▦';receiptButton.title='QR / بطاقة الطلبية';receiptButton.setAttribute('aria-label','QR / بطاقة الطلبية');receiptButton.addEventListener('click',()=>showOrderDetails(raw));
-                headerActions.append(receiptButton,editNote,remove,toggle);
+                const copyPhone = document.createElement('button'); copyPhone.type = 'button'; copyPhone.textContent = '⧉';
+                copyPhone.setAttribute('aria-label','نسخ الهاتف الأول'); copyPhone.title = 'نسخ الهاتف الأول';
+                copyPhone.addEventListener('click', async () => {
+                    try { await navigator.clipboard.writeText(raw.phone1 || ''); copyPhone.textContent = '✓'; }
+                    catch { copyPhone.textContent = '!'; copyPhone.title = 'تعذر النسخ؛ افتح التفاصيل لنسخ الهاتف'; }
+                });
+                const callPhone = document.createElement('a'); callPhone.textContent = '☎'; callPhone.setAttribute('aria-label','اتصال بالهاتف الأول'); callPhone.title = 'اتصال بالهاتف الأول';
+                callPhone.href = 'tel:' + String(raw.phone1 || '').replace(/[^0-9+]/g,'');
+                headerActions.append(copyPhone,callPhone,remove,toggle);
+                const detailActions = document.createElement('div'); detailActions.className = 'ultra-actions detail-actions';
+                detailActions.append(receiptButton,editNote); inner.append(detailActions);
                 top.append(mobileStatus,headerActions); card.append(top,body); cards.append(card);
 
             });
@@ -1372,9 +1387,10 @@
           <dl class="order-detail-grid">
             <div class="order-detail"><dt>👤 الزبون</dt><dd id="successCustomerName"></dd></div>
             <div class="order-detail"><dt>🆔 رقم بطاقة التعريف / تسجيل المركبة</dt><dd id="successIdentity" dir="ltr"></dd></div>
-            <div class="order-detail"><dt>🛞 الأبعاد</dt><dd><bdi id="successTireSize" dir="ltr"></bdi></dd></div>
+            <div class="order-detail"><dt>🛞 العلامة والمقاس</dt><dd><bdi id="successTireBrand" dir="ltr"></bdi> · <bdi id="successTireSize" dir="ltr"></bdi></dd></div>
             <div class="order-detail"><dt>🔢 العدد</dt><dd id="successQuantity" class="order-quantity"></dd></div>
             <div class="order-detail"><dt>📍 العنوان</dt><dd id="successCustomerWilaya"></dd></div>
+            <div class="order-detail"><dt>📞 الهاتف</dt><dd id="successCustomerPhone" dir="ltr"></dd></div>
             <div class="order-detail"><dt>📅 تاريخ الطلب</dt><dd id="successOrderDate"></dd></div>
             <div class="order-detail"><dt>🚗 نوع المركبة</dt><dd id="successVehicleType"></dd></div>
           </dl>
@@ -1626,6 +1642,42 @@
 #adminModal .orders-pagination{padding:10px}
 #adminModal .pagination-controls button{min-width:44px;min-height:44px}
 }
+</style>
+
+
+<style id="compact-3d-order-cards">
+/* Scoped to order cards: navigation, KPI boxes and form options are unchanged. */
+#adminModal .ultra-orders{gap:12px}
+#adminModal .ultra-card{background:linear-gradient(145deg,#2866e8,#1944af);border:1px solid #81acff80;border-bottom:3px solid #123789;border-radius:16px;box-shadow:inset 0 1px 0 #ffffff45,0 6px 14px #16327325}
+#adminModal .card-heading{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:10px 12px}
+#adminModal .card-heading>.order-summary{grid-column:1;grid-row:1;min-width:0}
+#adminModal .order-identity{gap:8px;min-width:0;flex-wrap:nowrap}
+#adminModal .order-identity>.copy-value{min-width:32px;min-height:32px;padding:2px 6px;font-size:15px;border-radius:9px}
+#adminModal .order-identity .ultra-name{font-size:14px;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#adminModal .card-heading>.status-control{grid-column:2;grid-row:1;width:auto;max-width:145px;padding:0;border:0;background:none;min-width:0}
+#adminModal .card-heading>.status-control select{width:100%;min-height:36px;padding:4px 6px;font-size:12px;border-radius:9px}
+#adminModal .card-heading>.ultra-actions{grid-column:1/-1;grid-row:2;display:flex;justify-content:flex-end;gap:8px}
+#adminModal .card-heading>.ultra-actions button,#adminModal .card-heading>.ultra-actions a{width:44px;height:44px;min-height:44px;padding:4px;border:1px solid #ffffff35;border-radius:10px;background:#ffffff15;box-shadow:inset 0 1px 0 #ffffff25,0 2px 3px #102b7125;font-size:18px}
+#adminModal .card-heading>.ultra-actions a{background:#047857}
+#adminModal .card-heading>.ultra-actions button[aria-label^="حذف"]{background:#9f2445}
+#adminModal .order-collapse-inner{padding:0;margin:0}
+#adminModal .is-expanded .order-collapse-inner{padding:0 10px 10px;margin:0}
+#adminModal .order-details-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+#adminModal .order-details-grid>.card-phone-row{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;grid-column:1/-1}
+#adminModal .order-details-grid>.card-meta-item{padding:8px;font-size:12px}
+#adminModal .detail-actions{margin-top:8px}
+#adminModal .card-heading button:focus-visible,#adminModal .card-heading a:focus-visible{outline:2px solid #fde047;outline-offset:2px}
+@media(min-width:700px){#adminModal .card-heading{grid-template-columns:minmax(0,1fr) auto auto}#adminModal .card-heading>.ultra-actions{grid-column:3;grid-row:1}#adminModal .order-details-grid>.card-phone-row{grid-column:auto}}
+#orderSuccessDialog{border:1px solid #ffffff50;border-bottom:4px solid #071b43;background:linear-gradient(145deg,#16376d,#0a1c3b);box-shadow:inset 0 1px 0 #ffffff35,0 28px 70px #0008;border-radius:24px}
+#orderSuccessDialog .order-summary{background:linear-gradient(145deg,#ffffff,#eef4ff);box-shadow:inset 0 1px 0 #fff,0 6px 16px #0002;border:1px solid #d4e2f7}
+#orderSuccessDialog .order-card-heading{color:#16376d;border-color:#d4e2f7}
+#orderSuccessDialog .order-pending{color:#7c4a03;background:#fef3c7}
+#orderSuccessDialog .order-detail dt{color:#52647d}
+#orderSuccessDialog .order-detail dd{color:#10294d}
+#orderSuccessDialog .order-detail dd.order-quantity{color:#1845a1}
+#orderSuccessDialog .order-detail{box-shadow:inset 0 1px 0 #fff,0 2px 4px #0b25400a}
+#orderSuccessDialog .order-number{overflow-wrap:anywhere;white-space:normal}
+#orderSuccessDialog .order-copy-button{background:linear-gradient(#ffe678,#facc15);color:#182d50;border-color:#ffe678;box-shadow:inset 0 1px 0 #fff8,0 4px 0 #b78412,0 8px 15px #0003}
 </style>
 
 </body>

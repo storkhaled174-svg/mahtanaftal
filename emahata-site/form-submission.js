@@ -81,8 +81,6 @@
     let pendingOrderNumber = null;
     let confirmedOrderNumber = '';
     let pendingDate = null;
-    let carrySaved = false;
-    let databaseSaved = false;
     let orderSharePath = null;
     const text = (id, value) => { document.getElementById(id).textContent = value; };
     form.addEventListener('submit', async event => {
@@ -116,6 +114,8 @@
             name: String(fields.get('name') || ''),
             identity: String(fields.get('nid') || ''),
             size: String(fields.get('size') || ''),
+            brand: String(fields.get('brand') || ''),
+            phone: String(fields.get('phone') || ''),
             quantity: String(fields.get('quantity') || ''),
             date: pendingDate,
             vehicleType: String(fields.get('vehicleType') || 'غير محدد في الاستمارة'),
@@ -137,62 +137,39 @@
                 brand: payload.brand, size: payload.size, quantity: payload.quantity,
                 nid: payload.nid, dahabia: payload.dahabia, expiry: payload.expiry
             };
-            const tasks = [
-                carrySaved ? (async () => {}) : (async () => {
-                    const response = await fetch('https://formcarry.com/s/wBFskeIx7lr', {
-                        method: 'POST', headers: { Accept: 'application/json' }, body: fields
-                    });
-                    const result = await response.json();
-                    if (!response.ok || Number(result.code) !== 200) throw new Error('Formcarry');
-                    carrySaved = true;
-                }),
-                databaseSaved ? (async () => {}) : (async () => {
-                    const response = await fetch('/api/orders', {
-                        method: 'POST', headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(databaseOrder)
-                    });
-                    if (!response.ok) {
-                        const result = await response.json().catch(() => ({}));
-                        if (result.field === 'dahabia') {
-                            const error = new Error(cardMessage);
-                            error.field = 'dahabia';
-                            throw error;
-                        }
-                        throw new Error('Database');
-                    }
-                    const saved = await response.json();
-                    orderSharePath = saved.sharePath || null;
-                    databaseSaved = true;
-                    // Refresh only an authenticated admin view; never expose private orders publicly.
-                    if (typeof adminPassword !== 'undefined' && adminPassword) {
-                        const savedOrder = { ...databaseOrder, id: pendingOrderNumber, status: 'جديد' };
-                        if (!allOrders.some(order => order.id === savedOrder.id)) allOrders.unshift(savedOrder);
-                        document.getElementById('totalOrdersCount').textContent = allOrders.length;
-                        document.getElementById('registeredUsersCount').textContent = new Set(allOrders.map(order => String(order.phone1 || '').trim()).filter(Boolean)).size;
-                        filterOrders();
-                        // Reconcile against authoritative counters, including simultaneous submissions.
-                        await renderAdminOrders();
-                    }
-                })
-            ].reverse();
-            const outcomes = [];
-            // Our API must accept the card before external delivery.
-            for (const task of tasks) {
-                try { await task(); outcomes.push({status: 'fulfilled'}); }
-                catch (reason) { outcomes.push({status: 'rejected', reason}); break; }
+            // One authoritative write. A secondary inbox must never turn a saved
+            // customer order into an error or ask the customer to submit it again.
+            const response = await fetch('/api/orders', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(databaseOrder)
+            });
+            if (!response.ok) {
+                const result = await response.json().catch(() => ({}));
+                const error = new Error('Unable to confirm order');
+                if (result.field === 'dahabia') error.field = 'dahabia';
+                throw error;
             }
-            const cardFailure = outcomes.find(result => result.status === 'rejected' && result.reason.field === 'dahabia');
-            if (cardFailure) throw cardFailure.reason;
-            if (outcomes.some(result => result.status === 'rejected')) throw new Error('Partial or failed submission');
+            const saved = await response.json();
+            orderSharePath = saved.sharePath || null;
+            // Keep the existing Formcarry copy, but do not gate the receipt on
+            // its availability/CORS/quota. No automatic retry of this external POST.
+            void fetch('https://formcarry.com/s/wBFskeIx7lr', {
+                method: 'POST', headers: { Accept: 'application/json' }, body: fields,
+                keepalive: true
+            }).catch(() => {});
+            // Refresh is ancillary too: an admin polling failure cannot undo a save.
+            if (typeof adminPassword !== 'undefined' && adminPassword) {
+                void renderAdminOrders().catch(() => {});
+            }
             confirmedOrderNumber = pendingOrderNumber;
             pendingOrderNumber = null;
             pendingDate = null;
-            carrySaved = false;
-            databaseSaved = false;
             text('successOrderNumber', confirmedOrderNumber);
             text('successCustomerName', summary.name);
             text('successIdentity', summary.identity);
             text('successTireSize', summary.size);
+            text('successTireBrand', summary.brand);
+            text('successCustomerPhone', summary.phone);
             text('successQuantity', summary.quantity);
             text('successCustomerWilaya', [summary.wilaya, summary.municipality].filter(Boolean).join(' - '));
             text('successOrderDate', new Intl.DateTimeFormat('ar-DZ', { dateStyle: 'long', timeStyle: 'short' }).format(new Date(summary.date)));
@@ -202,7 +179,13 @@
             form.reset();
             if (typeof resetLocationPickers === 'function') resetLocationPickers();
             modal.showModal();
-            if (window.OrderQR) await window.OrderQR.mount(document.getElementById('successQR'),orderSharePath,{receipt:true});
+            const receiptSharePath = orderSharePath;
+            if (window.OrderQR) {
+                // QR failure does not change the already-confirmed registration.
+                void Promise.resolve().then(() => window.OrderQR.mount(document.getElementById('successQR'),receiptSharePath,{receipt:true})).catch(() => {
+                    text('successQR', 'تعذر عرض رمز الطلب؛ احتفظ برقم الطلبية أعلاه.');
+                });
+            }
             orderSharePath = null;
         } catch (error) {
             if (error.field === 'dahabia') {
@@ -214,9 +197,7 @@
                 cardInput.focus();
                 return;
             }
-            errorBox.textContent = carrySaved || databaseSaved
-                ? 'تم حفظ الطلب في إحدى الخدمتين، وتعذر تأكيد الخدمة الأخرى. اضغط الإرسال مجدداً لإكمالها بنفس رقم الطلب، ولا تغلق الصفحة.'
-                : 'تعذر تأكيد تسجيل الطلبية. تحقق من الاتصال وحاول مجدداً. بياناتك ما زالت في الاستمارة.';
+            errorBox.textContent = 'تعذر تأكيد تسجيل الطلبية. تحقق من الاتصال وحاول مجدداً. بياناتك ما زالت في الاستمارة وسيُستخدم نفس رقم الطلب لمنع التكرار.';
             errorBox.hidden = false;
         } finally {
             busy = false;

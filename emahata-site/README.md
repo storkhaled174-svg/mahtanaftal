@@ -102,3 +102,22 @@ launch list/counters, all statuses and new arrivals, pagination, auth/origin and
 confirmation rejection, scoped atomic cleanup and safe error reporting. Real
 production counts, admin login and deletion readback require application access;
 no fake customer/visitor records are created by testing.
+
+
+## Compact cards and registration confirmation
+
+Order cards start collapsed, including after selecting a KPI/filter. Their short
+header retains the list serial number, customer name, independent status select,
+and one row of phone-copy/call/delete/expand controls. Every existing detail,
+note editor, quick note and QR/card action remains in the expanded panel.
+
+The existing idempotent `/api/orders` write is authoritative for registration.
+Only a confirmed database response opens the receipt and resets the form. A
+failed response retains the form and reference for retry. The existing Formcarry
+endpoint receives a **best-effort secondary copy**, after database confirmation;
+its failure/quota/CORS cannot turn a saved order into a customer-facing error.
+There is no durable delivery queue or guaranteed Formcarry retry in this change.
+Do not rely on Formcarry as the sole order ledger; the admin database remains
+canonical. No integration settings, database schema, launch boundary, statuses,
+navigation or registration options change. QR/admin refresh failures likewise do
+not invalidate an already saved order. Tests use synthetic records only.
