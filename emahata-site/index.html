@@ -363,13 +363,15 @@
                         </div>
 
                         <div>
-                            <label class="block text-xs font-bold text-slate-300 mb-1">📱 رقم الهاتف الأول (10 أرقام) *</label>
-                            <input type="tel" id="phone1" name="phone" pattern="0[0-9]{9}" maxlength="10" minlength="10" required placeholder="0612345678" class="w-full input-dark rounded-xl px-4 py-3 text-xs text-white font-mono">
+                            <label for="phone1" class="block text-xs font-bold text-slate-300 mb-1">📱 رقم الهاتف الأول (10 أرقام) *</label>
+                            <input type="tel" id="phone1" name="phone" inputmode="numeric" pattern="^(05|06|07)[0-9]{8}$" maxlength="10" minlength="10" required placeholder="0612345678" class="w-full input-dark rounded-xl px-4 py-3 text-xs text-white font-mono" aria-describedby="phone1Error">
+                            <p id="phone1Error" class="text-rose-400 text-xs mt-2" role="status" hidden>يجب أن يتكون رقم الهاتف من 10 أرقام ويبدأ بـ 05 أو 06 أو 07 فقط.</p>
                         </div>
 
                         <div>
-                            <label class="block text-xs font-bold text-slate-300 mb-1">📞 رقم الهاتف الثاني (10 أرقام) *</label>
-                            <input type="tel" id="phone2" name="phone2" pattern="0[0-9]{9}" maxlength="10" minlength="10" required placeholder="0512345678" class="w-full input-dark rounded-xl px-4 py-3 text-xs text-white font-mono">
+                            <label for="phone2" class="block text-xs font-bold text-slate-300 mb-1">📞 رقم الهاتف الثاني (10 أرقام) *</label>
+                            <input type="tel" id="phone2" name="phone2" inputmode="numeric" pattern="^(05|06|07)[0-9]{8}$" maxlength="10" minlength="10" required placeholder="0512345678" class="w-full input-dark rounded-xl px-4 py-3 text-xs text-white font-mono" aria-describedby="phone2Error">
+                            <p id="phone2Error" class="text-rose-400 text-xs mt-2" role="status" hidden>يجب أن يتكون رقم الهاتف من 10 أرقام ويبدأ بـ 05 أو 06 أو 07 فقط.</p>
                         </div>
 
                         <div>
@@ -1413,6 +1415,7 @@
     <script src="tire-options.js"></script>
     <script src="wheel-photo.js" defer></script>
     <script src="/order-qr.js"></script>
+    <script src="phone-validation.js"></script>
     <script src="form-submission.js"></script>
     <script src="/visitor-tracking.js"></script>
 

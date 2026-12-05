@@ -85,6 +85,7 @@
     const text = (id, value) => { document.getElementById(id).textContent = value; };
     form.addEventListener('submit', async event => {
         event.preventDefault();
+        if (typeof validateRegistrationPhones === 'function' && !validateRegistrationPhones()) return;
         if (!updateName()) {
             errorBox.textContent = nameMessage;
             errorBox.hidden = false;
