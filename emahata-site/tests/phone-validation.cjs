@@ -57,7 +57,7 @@ async function request(body) {
  for(const id of ['phone1','phone2'])current.window.document.getElementById(id).parentElement.replaceWith(expected.window.document.getElementById(id).parentElement.cloneNode(true));
  current.window.document.querySelector('script[src="phone-validation.js"]').remove();
  for (const dom of [expected,current]) {
-  dom.window.document.querySelectorAll('#adminModal,#adminDetails,#adminPasswordDialog,style#admin-isolated-performance').forEach(el=>el.remove());
+  dom.window.document.querySelectorAll('#adminModal,#adminDetails,#adminPasswordDialog,style#admin-isolated-performance,style#admin-monochrome-details').forEach(el=>el.remove());
   [...dom.window.document.scripts].filter(el=>el.textContent.includes('let allOrders =')).forEach(el=>el.remove());
  }
  const normalized=dom=>dom.window.document.documentElement.outerHTML.replace(/\s+/g,' ').trim();
