@@ -49,14 +49,19 @@ async function request(body) {
   }
   for(const value of valid)assert.equal((await request({...base,[field]:value})).code,201);
  }
- // No changes outside the requested phone markup, validator guard, and asset tag.
+ // Public markup stays unchanged apart from the requested phone controls.
+ // Administration changes are covered by admin-isolation.cjs.
  const cp=require('node:child_process');
  const baseline=cp.execFileSync('git',['show','a835e82fa88f80d85a0cbb6c4b85b2d20aaba053:emahata-site/index.html'],{encoding:'utf8'});
  const expected=new JSDOM(baseline),current=new JSDOM(html);
  for(const id of ['phone1','phone2'])current.window.document.getElementById(id).parentElement.replaceWith(expected.window.document.getElementById(id).parentElement.cloneNode(true));
  current.window.document.querySelector('script[src="phone-validation.js"]').remove();
+ for (const dom of [expected,current]) {
+  dom.window.document.querySelectorAll('#adminModal,#adminDetails,#adminPasswordDialog,style#admin-isolated-performance').forEach(el=>el.remove());
+  [...dom.window.document.scripts].filter(el=>el.textContent.includes('let allOrders =')).forEach(el=>el.remove());
+ }
  const normalized=dom=>dom.window.document.documentElement.outerHTML.replace(/\s+/g,' ').trim();
- assert.equal(normalized(current),normalized(expected),'Admin, navigation and all other markup unchanged');
+ assert.equal(normalized(current),normalized(expected),'Navigation and all other public markup unchanged');
  expected.window.close();current.window.close();w.close();
  console.log('Phones PASS: both fields, all prefixes, ASCII only, 10 digits, inline error/correction/reset, zero requests/SQL on rejection, accepted server writes, all other markup identical.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

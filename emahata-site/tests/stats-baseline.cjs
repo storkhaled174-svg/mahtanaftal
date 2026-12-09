@@ -78,14 +78,16 @@ async function getDashboard(authorization = 'Bearer synthetic') {
     const counts = w.customStatusCounts([{customStatus:'تحت الملاحظة · 1'},{customStatus:'تحت الملاحظة · 2'},{customStatus:'متابعة'}]);
     assert.equal(counts.size,1);
     assert.equal(counts.get('متابعة'),1);
-    // Leave a deliberate stale search/status/page filter; the next stored order clears it.
+    // A new stored order must not clear the active search or status.
     w.setOrderFilter('مكتمل');
     w.document.getElementById('searchInput').value = 'not-found'; w.filterOrders();
     rows.unshift({data:{id:'new',status:'جديد',fullName:'جديد',phone1:'0660000001',date:'2000-01-01T00:00:00Z'},created_at:new Date(Math.max(Date.now(),Date.parse(reset))).toISOString(),order_sequence:7});
     await w.renderAdminOrders();
-    assert.equal(w.document.querySelectorAll('.ultra-card').length,1);
+    assert.equal(w.document.querySelectorAll('.ultra-card').length,0);
+    assert.equal(w.document.getElementById('searchInput').value,'not-found');
+    assert.equal(w.document.querySelector('[data-order-filter="مكتمل"]').getAttribute('aria-pressed'),'true');
+    w.setOrderFilter('all');
     assert.equal(w.document.querySelector('.ultra-card').textContent.includes('جديد'),true);
-    assert.equal(w.document.getElementById('searchInput').value,'');
     assert.equal(w.document.getElementById('ordersPageSize').value,'10');
     assert.equal(w.document.getElementById('totalOrdersCount').textContent,'1');
     assert.equal(w.document.getElementById('registeredUsersCount').textContent,'1');
@@ -101,14 +103,14 @@ async function getDashboard(authorization = 'Bearer synthetic') {
     await w.renderAdminOrders();
     assert.equal(w.document.querySelectorAll('.ultra-card').length,10,'Default page bounds rendered cards');
     w.changeOrdersPageSize('all');
-    assert.equal(w.document.querySelectorAll('.ultra-card').length,25,'All-record mode remains available');
+    assert.equal(w.document.querySelectorAll('.ultra-card').length,10,'Unbounded rendering is disallowed');
     assert.equal((await getDashboard()).body.stats.total,25);
     w.changeOrdersPageSize('10');
     assert.equal(w.document.querySelectorAll('.ultra-card').length,10,'Explicit pagination remains available');
     w.resetAdminOrderView(); w.filterOrders();
     assert.equal(w.document.querySelectorAll('.ultra-card').length,10);
     w.changeOrdersPageSize('all');
-    assert.equal(w.document.querySelectorAll('.ultra-card').length,25);
+    assert.equal(w.document.querySelectorAll('.ultra-card').length,10);
     const source = fs.readFileSync('api/visitors.js','utf8');
     let visitorQuery, visitorValues;
     const visitorSql = async (parts,...values) => {visitorQuery=parts.join('?');visitorValues=values;return [{total:'0',today:'0'}];};

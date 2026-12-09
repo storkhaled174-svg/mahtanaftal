@@ -493,7 +493,7 @@
                 <p id="statsBaselineNote" class="text-xs text-slate-400" role="status"></p>
                 <span id="filteredCountText" class="text-xs" role="status"></span>
                 <label class="orders-page-size">عدد الطلبات في الصفحة
-                    <select id="ordersPageSize" onchange="changeOrdersPageSize(this.value)"><option value="all">جميع التسجيلات</option><option value="10" selected>10 تسجيلات</option><option value="20">20 تسجيل</option></select>
+                    <select id="ordersPageSize" onchange="changeOrdersPageSize(this.value)"><option value="10" selected>10 تسجيلات</option><option value="20">20 تسجيل</option></select>
                 </label>
                 <!-- خانة البحث المباشر -->
                 <div class="relative"><span class="absolute right-4 top-3" aria-hidden="true">🔍</span>
@@ -772,9 +772,13 @@
         }
         function closeAdmin() {
             adminSession++;
+            adminOrdersRequest = null;
+            pendingOrderMutations.clear();
             expandedOrders.clear();
+            orderCardCache.clear();
+            orderNoteDrafts.clear();
+            adminFilterViews.clear();
             resetAdminOrderView();
-            expandFilteredOrders = false;
             clearInterval(adminRefreshTimer);
             adminPassword = '';
             allOrders = [];
@@ -805,14 +809,15 @@
         }
         async function renderAdminOrders() {
             // Focus, visibility and the timer may fire together. Share one read.
+            if (pendingOrderMutations.size || orderMutationBusy) return false;
             if (adminOrdersRequest) return adminOrdersRequest;
-            adminOrdersRequest = loadAdminOrders().finally(() => { adminOrdersRequest = null; });
-            return adminOrdersRequest;
+            const request = loadAdminOrders().finally(() => { if (adminOrdersRequest === request) adminOrdersRequest = null; });
+            adminOrdersRequest = request;
+            return request;
         }
         async function loadAdminOrders() {
             const requestPassword = adminPassword;
             const requestSession = adminSession;
-            if (document.activeElement && document.activeElement.classList.contains("custom-status-input")) return;
             try {
                 const response = await fetch('/api/orders?dashboard=1', {headers:{Authorization:'Bearer '+adminPassword}, cache:'no-store'});
                 if (adminPassword !== requestPassword || adminSession !== requestSession) return false;
@@ -840,9 +845,6 @@
                 if (adminPassword !== requestPassword || adminSession !== requestSession) return false;
                 const snapshot = JSON.stringify(data);
                 for (const id of ['totalOrdersCount','registeredUsersCount','completedOrdersCount','cancelledOrdersCount','pendingOrdersCount','underNoteOrdersCount','number1OrdersCount','number2OrdersCount','todayRegistrationsCount']) document.getElementById(id).removeAttribute('aria-label');
-                const previousIds = new Set(allOrders.map(order => order.id));
-                const newOrderArrived = adminOrdersLoaded && data.orders.some(order => !previousIds.has(order.id));
-                if (newOrderArrived) resetAdminOrderView();
                 adminOrdersLoaded = true;
                 allOrders = data.orders.map(order => ({...order, displayNumber: String(Number(String(order.displayNumber).replace(/^NFT-/, '')))}));
                 const countedOrders = allOrders.filter(order => order.countsTowardStats !== false);
@@ -877,14 +879,16 @@
         }
 
         async function refreshVisitorStats() {
+            const session = adminSession;
             try {
                 const response = await fetch('/api/visitors', {headers:{Authorization:'Bearer '+adminPassword}, cache:'no-store'});
                 if (!response.ok) throw new Error('Visitor stats unavailable');
                 const stats = await response.json();
-                if (!adminPassword) return;
+                if (!adminPassword || session !== adminSession) return;
                 document.getElementById('totalVisitorsCount').textContent = stats.total;
                 document.getElementById('todayVisitorsCount').textContent = stats.today;
             } catch {
+                if (!adminPassword || session !== adminSession) return;
                 document.getElementById('totalVisitorsCount').textContent = '—';
                 document.getElementById('todayVisitorsCount').textContent = '—';
             }
@@ -912,7 +916,7 @@
             document.getElementById('searchInput').value = '';
         }
         function paginateOrders(orders, page, size) {
-            if (size === 'all') return {items:orders, page:1, pages:1, offset:0, total:orders.length};
+            size = size === 20 ? 20 : 10;
             const pages = Math.max(1, Math.ceil(orders.length / size));
             const current = Math.min(pages, Math.max(1, page));
             const offset = (current - 1) * size;
@@ -920,11 +924,12 @@
         }
         function resetOrderPage() { currentOrderPage = 1; filterOrders(); }
         function changeOrdersPageSize(value) {
-            ordersPageSize = value === 'all' ? 'all' : value === '20' ? 20 : 10;
+            ordersPageSize = value === '20' ? 20 : 10;
             resetOrderPage();
         }
         function renderOrderPagination(result) {
             const container = document.getElementById('ordersContainer');
+            container.querySelector('.orders-pagination')?.remove();
             const nav = document.createElement('nav'); nav.className = 'orders-pagination'; nav.setAttribute('aria-label','صفحات الطلبات');
             const summary = document.createElement('p'); summary.className = 'pagination-summary'; summary.setAttribute('role','status');
             summary.textContent = `عرض ${result.total ? result.offset + 1 : 0} - ${result.offset + result.items.length} من إجمالي ${result.total} طلب`;
@@ -969,11 +974,7 @@
             const counts = customStatusCounts(allOrders);
             const currentCounts = customStatusCounts(allOrders.filter(order => order.countsTowardStats !== false));
             counts.forEach((_, label) => counts.set(label, currentCounts.get(label) || 0));
-            if (currentCustomStatusFilter !== null && !counts.has(currentCustomStatusFilter)) {
-                currentCustomStatusFilter = null;
-                currentOrderFilter = 'all';
-                currentOrderPage = 1;
-            }
+            if (currentCustomStatusFilter !== null && !counts.has(currentCustomStatusFilter)) counts.set(currentCustomStatusFilter, 0);
             container.replaceChildren();
             container.hidden = counts.size === 0;
             counts.forEach((count, label) => {
@@ -984,23 +985,31 @@
                 const number = document.createElement('strong'); number.className = 'block text-2xl'; number.textContent = count;
                 card.setAttribute('aria-label', label + ': ' + count + ' طلبات');
                 card.addEventListener('click', () => {
-                    currentCustomStatusFilter = label; currentOrderFilter = 'all'; currentOrderPage = 1;
-                    document.getElementById('searchInput').value = '';
-                    expandFilteredOrders = false; expandedOrders.clear(); filterOrders();
+                    switchOrderView('all', label);
                 });
                 card.append(title, number); container.append(card);
             });
         }
-        let expandFilteredOrders = false;
-        function setOrderFilter(status) {
+        // Namespace status and custom-note views; each keeps its own search/page/size.
+        const adminFilterViews = new Map();
+        function orderViewKey(status = currentOrderFilter, custom = currentCustomStatusFilter) {
+            return JSON.stringify([custom === null ? 'status' : 'custom', custom ?? status]);
+        }
+        function rememberOrderView() {
+            adminFilterViews.set(orderViewKey(), {page:currentOrderPage, size:ordersPageSize, query:document.getElementById('searchInput').value});
+        }
+        function switchOrderView(status, custom = null) {
+            rememberOrderView();
             currentOrderFilter = status;
-            currentOrderPage = 1;
-            currentCustomStatusFilter = null;
-            expandFilteredOrders = false;
-            expandedOrders.clear();
-            document.getElementById('searchInput').value = '';
+            currentCustomStatusFilter = custom;
+            const view = adminFilterViews.get(orderViewKey()) || {page:1, size:10, query:''};
+            currentOrderPage = view.page;
+            ordersPageSize = view.size;
+            document.getElementById('searchInput').value = view.query;
+            document.getElementById('ordersPageSize').value = String(view.size);
             filterOrders();
         }
+        function setOrderFilter(status) { switchOrderView(status); }
         function filterOrders() {
             const query = document.getElementById('searchInput').value.trim().toLowerCase().replace(/^#/, '');
             const filtered = allOrders.filter(ord => {
@@ -1008,13 +1017,12 @@
                 const matchesSearch = !query || [ord.fullName, ord.phone1, ord.phone2, ord.id, ord.orderNumber, ord.displayNumber].some(value => String(value || '').toLowerCase().includes(query));
                 return matchesStatus && matchesSearch;
             });
-            if (expandFilteredOrders) filtered.forEach(order => expandedOrders.add(order.id));
-            expandFilteredOrders = false;
             document.querySelectorAll('[data-order-filter]').forEach(card => card.setAttribute('aria-pressed', String(currentCustomStatusFilter === null && card.dataset.orderFilter === currentOrderFilter)));
             document.querySelectorAll('[data-custom-status-filter]').forEach(card => card.setAttribute('aria-pressed', String(card.dataset.customStatusFilter === currentCustomStatusFilter)));
             document.getElementById('filteredCountText').textContent = `التصنيف: ${currentCustomStatusFilter !== null ? currentCustomStatusFilter : currentOrderFilter === 'all' ? 'جميع الطلبات' : statusLabels[currentOrderFilter]} — عدد النتائج: ${filtered.length}`;
             const result = paginateOrders(filtered, currentOrderPage, ordersPageSize);
             currentOrderPage = result.page;
+            rememberOrderView();
             displayOrders(result.items, result.offset);
             renderOrderPagination(result);
         }
@@ -1022,6 +1030,9 @@
         const orderStatuses = ['جديد','تحت الملاحظة','رقم 1','رقم 2','مكتمل','ملغاة / خطأ'];
         const statusLabels = {'جديد':'🟡 قيد الانتظار','تحت الملاحظة':'📝 تحت الملاحظة','رقم 1':'رقم 1','رقم 2':'رقم 2','مكتمل':'🟢 مكتملة','ملغاة / خطأ':'🔴 ملغاة'};
         const expandedOrders = new Set();
+        const orderCardCache = new Map();
+        const orderNoteDrafts = new Map();
+        const pendingOrderMutations = new Set();
         let orderMutationBusy = false;
         let activeLaunchBoundary = null;
         function normalizedStatus(status) {
@@ -1036,28 +1047,50 @@
             return `<a class="phone-action whatsapp" href="https://wa.me/${international}" target="_blank" rel="noopener noreferrer" aria-label="واتساب الهاتف ${number}">💬 واتساب ${number}</a><a class="phone-action" href="tel:+${international}" aria-label="اتصال الهاتف ${number}">📞 اتصال ${number}</a>`;
         }
         async function mutateOrder(method, order, status) {
-            if (orderMutationBusy) return;
-            if (method === 'DELETE' && !confirm('هل تريد حذف الطلب ' + (order.displayNumber || order.orderNumber || order.id) + ' نهائياً؟ لا يمكن التراجع عن الحذف.')) return;
-            orderMutationBusy = true;
-            clearInterval(adminRefreshTimer);
-            document.querySelectorAll('[data-order-action]').forEach(el => el.disabled = true);
+            if (orderMutationBusy || pendingOrderMutations.has(order.id) || !adminPassword) return false;
+            if (method === 'DELETE' && !confirm('هل تريد حذف الطلب ' + (order.displayNumber || order.orderNumber || order.id) + ' نهائياً؟ لا يمكن التراجع عن الحذف.')) return false;
+            const session = adminSession;
+            const password = adminPassword;
+            pendingOrderMutations.add(order.id);
+            const card = orderCardCache.get(order.id)?.card;
+            const controls = card ? [...card.querySelectorAll('[data-order-action], .custom-status-input')] : [];
+            controls.forEach(el => el.disabled = true);
+            let saved = false;
             try {
-                // Finish any earlier read before writing, so its old snapshot cannot win.
+                // An earlier read must settle before the write; subsequent polls wait for all writes.
                 await adminOrdersRequest;
-                if (!adminPassword) return false;
-                const response = await fetch('/api/orders', {method, headers:{Authorization:'Bearer '+adminPassword,'Content-Type':'application/json'}, body:JSON.stringify({id:order.id,...(typeof status === 'object' ? status : {status})})});
-                if (response.status === 401) { closeAdmin(); alert('انتهت صلاحية الدخول. يرجى تسجيل الدخول مجدداً.'); return; }
+                if (adminSession !== session || adminPassword !== password) return false;
+                const patch = typeof status === 'object' ? status : {status};
+                const response = await fetch('/api/orders', {method, headers:{Authorization:'Bearer '+password,'Content-Type':'application/json'}, body:JSON.stringify({id:order.id,...patch})});
+                if (adminSession !== session || adminPassword !== password) return false;
+                if (response.status === 401) { closeAdmin(); alert('انتهت صلاحية الدخول. يرجى تسجيل الدخول مجدداً.'); return false; }
                 if (!response.ok) throw new Error('تعذر حفظ التغيير. يرجى المحاولة مجدداً.');
+                saved = true;
+                if (method === 'DELETE') {
+                    allOrders = allOrders.filter(item => item.id !== order.id);
+                    expandedOrders.delete(order.id);
+                    orderNoteDrafts.delete(order.id);
+                } else {
+                    allOrders = allOrders.map(item => item.id === order.id ? {...item,...patch} : item);
+                    if ('customStatus' in patch) orderNoteDrafts.delete(order.id);
+                }
                 return true;
-            } catch (error) { alert(error.message || 'تعذر الاتصال بالخادم.'); return false; }
-            finally {
-                orderMutationBusy = false;
-                renderedOrdersSnapshot = null;
-                if (adminPassword) { await renderAdminOrders(); adminRefreshTimer = setInterval(refreshVisibleAdmin,5000); }
+            } catch (error) {
+                if (adminSession === session) alert(error.message || 'تعذر الاتصال بالخادم.');
+                return false;
+            } finally {
+                if (adminSession === session && adminPassword === password) {
+                    pendingOrderMutations.delete(order.id);
+                    controls.forEach(el => el.disabled = false);
+                    if (saved) {orderCardCache.get(order.id)?.card.remove(); orderCardCache.delete(order.id);}
+                    renderedOrdersSnapshot = null;
+                    filterOrders();
+                    if (!pendingOrderMutations.size) await renderAdminOrders();
+                }
             }
         }
         async function clearOldHistory() {
-            if (orderMutationBusy || !adminPassword || !activeLaunchBoundary) return;
+            if (orderMutationBusy || pendingOrderMutations.size || !adminPassword || !activeLaunchBoundary) return;
             const cutoff = activeLaunchBoundary;
             if (!confirm('حذف نهائي لكل الطلبات وبيانات الزوار الأقدم من ' + formatOrderDate(cutoff) + '؟ لن تُحذف التسجيلات الجديدة. لا يشمل Formcarry أو النسخ الاحتياطية. لا يمكن التراجع.')) return;
             if (prompt('للتأكيد اكتب: حذف السجل القديم') !== 'حذف السجل القديم') return;
@@ -1125,9 +1158,10 @@
             button.addEventListener('click', async () => {
                 button.disabled = true;
                 try {
-                    if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(String(value));
+                    const text = String(typeof value === 'function' ? value() : value);
+                    if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(text);
                     else {
-                        const input = document.createElement('textarea'); input.value = String(value);
+                        const input = document.createElement('textarea'); input.value = text;
                         input.style.cssText = 'position:fixed;opacity:0;pointer-events:none';
                         document.body.append(input); input.select();
                         try { if (!document.execCommand('copy')) throw new Error('copy'); }
@@ -1156,7 +1190,7 @@
                 option.textContent = value === 'custom' ? '✎ ملاحظة / حالة مخصصة' : statusLabels[value]; select.append(option);
             });
             select.value = normalizedStatus(order.status);
-            select.dataset.status = normalizedStatus(order.status); select.disabled = orderMutationBusy;
+            select.dataset.status = normalizedStatus(order.status); select.disabled = orderMutationBusy || pendingOrderMutations.has(order.id);
             select.setAttribute('aria-label', 'حالة الطلب ' + order.id);
             const input = document.createElement('input'); input.type = 'text'; input.className = 'custom-status-input'; input.maxLength = 120;
             input.placeholder = 'مثال: لم يرد، مؤجل…'; input.value = order.customStatus || '';
@@ -1167,20 +1201,21 @@
             const edit = document.createElement('button'); edit.type = 'button'; edit.textContent = '✎'; edit.title = 'تعديل الملاحظة'; edit.setAttribute('aria-label','تعديل الملاحظة');
             const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = '×'; remove.title = 'إزالة الملاحظة'; remove.setAttribute('aria-label','إزالة الملاحظة'); remove.dataset.orderAction = '';
             badge.append(badgeText,edit,remove);
-            let timer, saving = false;
-            const beginEdit = () => {badge.hidden = true; input.hidden = false; input.disabled = false; input.focus();};
+            const draft = orderNoteDrafts.get(order.id);
+            if (draft !== undefined) {input.value = draft; input.hidden = false; badge.hidden = true;}
+            let saving = false;
+            const beginEdit = () => {badge.hidden = true; input.hidden = false; input.disabled = false; orderNoteDrafts.set(order.id, input.value); input.focus();};
             edit.addEventListener('click',beginEdit);
             remove.addEventListener('pointerdown', e => e.preventDefault());
             remove.addEventListener('click', async () => {
-                clearTimeout(timer); if (saving) return; saving = true; remove.disabled = true;
+                if (saving) return; saving = true; remove.disabled = true;
                 const ok = await mutateOrder('PATCH',order,{customStatus:''});
                 if (!ok) {saving = false; remove.disabled = false;}
             });
             const save = async () => {
-                clearTimeout(timer);
                 if (saving) return;
                 const value = input.value.trim();
-                if (value === (order.customStatus || '')) {input.hidden = true; badge.hidden = !value; return;}
+                if (value === (order.customStatus || '')) {orderNoteDrafts.delete(order.id); input.hidden = true; badge.hidden = !value; return;}
                 saving = true; input.disabled = true;
                 feedback.textContent = 'جارٍ الحفظ…';
                 input.blur(); const ok = await mutateOrder('PATCH', order, {customStatus:value});
@@ -1188,13 +1223,12 @@
                 if (ok) {order.customStatus = value; badgeText.textContent = value; badge.hidden = !value; input.hidden = true; feedback.textContent = ''; }
                 else {input.hidden = false; feedback.textContent = 'تعذر الحفظ؛ حاول مجدداً';}
             };
-            input.addEventListener('input', () => {clearTimeout(timer); feedback.textContent = 'تغييرات غير محفوظة'; timer = setTimeout(save,1200);});
+            input.addEventListener('input', () => {orderNoteDrafts.set(order.id,input.value); feedback.textContent = 'تغييرات غير محفوظة — Enter أو مغادرة الحقل للحفظ';});
             input.addEventListener('blur',save);
             input.addEventListener('keydown', e => { if (e.key === 'Enter') {e.preventDefault();save();} });
-            select.addEventListener('change', () => {
-                clearTimeout(timer);
+            select.addEventListener('change', async () => {
                 if (select.value === 'custom') {beginEdit();}
-                else {input.hidden = true; mutateOrder('PATCH',order,select.value);}
+                else {const value = select.value; const ok = await mutateOrder('PATCH',order,value); if (!ok) select.value = normalizedStatus(order.status);}
             });
             box.append(select,badge,input,feedback); return box;
         }
@@ -1203,33 +1237,33 @@
         }
         function displayOrders(ordersList, offset = 0) {
             const container = document.getElementById('ordersContainer');
-            container.replaceChildren();
-            if (!ordersList.length) { container.textContent = allOrders.length ? 'لا توجد طلبيات مطابقة.' : 'لا توجد طلبيات بعد. القائمة جاهزة لاستقبال الطلبات الجديدة.'; return; }
-            const wrapper = document.createElement('div'); wrapper.className = 'orders-table-wrapper';
-            const table = document.createElement('table'); table.className = 'orders-table w-full text-right text-sm';
-            table.innerHTML = '<caption class="text-right font-bold p-3">الطلبات المخزنة في قاعدة بيانات الموقع</caption><thead class="bg-slate-800"><tr><th class="p-3">🆔 رقم الطلبية</th><th class="p-3">👤 الاسم واللقب</th><th class="p-3">📞 رقم الهاتف</th><th class="p-3">📍 الولاية</th><th class="p-3">📅 تاريخ وساعة الطلب</th><th class="p-3">⚙️ حالة الطلب</th><th class="p-3">الإجراءات</th></tr></thead>';
-            const tbody = document.createElement('tbody');
-            const cards = document.createElement('div'); cards.className = 'ultra-orders';
-            reindexDisplayedOrders(ordersList, offset).forEach(original => {
-                const raw = original;
-                const row = document.createElement('tr'); row.className = 'border-b border-slate-700 order-row';
-                row.append(orderCell('🆔 رقم الطلب', raw.displayNumber, true));
-                row.append(orderCell('👤 الاسم واللقب', raw.fullName));
-                row.append(orderCell('📞 الهاتف الأول', raw.phone1, true));
-                row.append(orderCell('📍 الولاية', raw.wilaya));
-                row.append(orderCell('📅 تاريخ وساعة الطلب', formatOrderDate(raw.date)));
-                detailFields.filter(([key]) => !['fullName','phone1','wilaya'].includes(key)).forEach(([key,label]) => {
-                    row.append(orderCell(label, raw[key], ['phone2','nid','dahabia'].includes(key), true));
-                });
-                const statusCell = document.createElement('td'); statusCell.className = 'p-3'; statusCell.dataset.label = '⚙️ الحالة';
-                const statusControl = createStatusControl(raw); statusCell.append(statusControl); row.append(statusCell);
-                const actions = document.createElement('td'); actions.className = 'p-3'; actions.dataset.label = 'الإجراءات';
-                const button = document.createElement('button'); button.type = 'button'; button.dataset.orderAction = ''; button.textContent = '🗑️ حذف'; button.className = 'rounded-lg px-4 py-2 bg-rose-900 text-rose-200';
-                button.disabled = orderMutationBusy; button.addEventListener('click', () => mutateOrder('DELETE',raw)); const details = document.createElement('button'); details.type = 'button'; details.className = 'phone-action details-button'; details.textContent = '🔎 عرض التفاصيل'; details.addEventListener('click', () => showOrderDetails(raw)); const actionGroup = document.createElement('div'); actionGroup.className = 'order-actions'; actionGroup.innerHTML = phoneActions(raw.phone1,1) + phoneActions(raw.phone2,2); actionGroup.append(details); actions.append(actionGroup); row.append(actions); tbody.append(row);
+            let cards = container.querySelector('.ultra-orders');
+            if (!cards) { container.replaceChildren(); cards = document.createElement('div'); cards.className = 'ultra-orders'; container.append(cards); }
+            const visibleIds = new Set(ordersList.map(order => order.id));
+            for (const [id, entry] of orderCardCache) {
+                if (!visibleIds.has(id)) {entry.card.remove(); orderCardCache.delete(id);}
+            }
+            if (!ordersList.length) {
+                container.textContent = allOrders.length ? 'لا توجد طلبيات مطابقة.' : 'لا توجد طلبيات بعد. القائمة جاهزة لاستقبال الطلبات الجديدة.';
+                return;
+            }
+            reindexDisplayedOrders(ordersList, offset).forEach((raw, index) => {
+                const signature = JSON.stringify({...raw, displayNumber:null});
+                const cached = orderCardCache.get(raw.id);
+                // Keep unrelated DOM, keyboard focus, copy feedback and unsaved note editors intact.
+                if (cached && (cached.signature === signature || orderNoteDrafts.has(raw.id) || pendingOrderMutations.has(raw.id))) {
+                    cached.order.displayNumber = raw.displayNumber;
+                    cached.card.querySelector('.order-identity .copy-value>span').textContent = raw.displayNumber;
+                    cached.card.setAttribute('aria-label', 'الطلب ' + raw.displayNumber);
+                    if (cards.children[index] !== cached.card) cards.insertBefore(cached.card, cards.children[index] || null);
+                    return;
+                }
+                if (cached) cached.card.remove();
                 const card = document.createElement('article'); card.className = 'ultra-card';
                 card.setAttribute('aria-label', 'الطلب ' + (raw.displayNumber || raw.orderNumber || raw.id));
                 const top = document.createElement('div'); top.className = 'ultra-line';
-                const id = orderCell('رقم الطلب', raw.displayNumber, true).firstChild;
+                const id = orderCell('رقم الطلب', raw.displayNumber).firstChild;
+                id.append(quickCopy(() => raw.displayNumber, 'رقم الطلب'));
                 const name = document.createElement('strong'); name.className = 'ultra-name'; name.textContent = raw.fullName || '—'; name.title = raw.fullName || '—';
                 const mobileStatus = createStatusControl(raw);
                 top.classList.add('card-heading');
@@ -1264,14 +1298,14 @@
                     if (['رقم التعريف الوطني','البطاقة الذهبية','صلاحية البطاقة'].includes(label)) text.dir = 'ltr';
                     item.append(symbol,text);secondary.append(item);
                 });
-                const remove = button.cloneNode(true); remove.textContent = '🗑'; remove.title = 'حذف الطلب'; remove.setAttribute('aria-label','حذف الطلب ' + (raw.displayNumber || raw.id));
+                const remove = document.createElement('button'); remove.type = 'button'; remove.dataset.orderAction = ''; remove.disabled = orderMutationBusy || pendingOrderMutations.has(raw.id); remove.textContent = '🗑'; remove.title = 'حذف الطلب'; remove.setAttribute('aria-label','حذف الطلب ' + (raw.displayNumber || raw.id));
                 remove.addEventListener('click', event => { event.stopPropagation(); mutateOrder('DELETE',raw); });
                 const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'order-toggle';
                 toggle.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>';
                 const body = document.createElement('div'); body.className = 'order-collapse'; body.id = 'order-body-' + raw.id;
                 const inner = document.createElement('div'); inner.className = 'order-collapse-inner'; const quickTags = document.createElement('div'); quickTags.className = 'order-quick-tags';
                 const tagsLabel = document.createElement('span'); tagsLabel.textContent = 'حالة مخصصة سريعة:'; quickTags.append(tagsLabel);
-                ['مهزش','نعودل مبعد','راكح','50%',''].forEach((tag,index) => { const action = document.createElement('button'); action.type = 'button'; action.textContent = tag || 'إزالة'; action.className = 'quick-tag tag-' + index; action.dataset.orderAction = ''; action.disabled = orderMutationBusy; action.addEventListener('click', () => mutateOrder('PATCH',raw,{customStatus:tag})); quickTags.append(action); });
+                ['مهزش','نعودل مبعد','راكح','50%',''].forEach((tag,index) => { const action = document.createElement('button'); action.type = 'button'; action.textContent = tag || 'إزالة'; action.className = 'quick-tag tag-' + index; action.dataset.orderAction = ''; action.disabled = orderMutationBusy || pendingOrderMutations.has(raw.id); action.addEventListener('click', () => mutateOrder('PATCH',raw,{customStatus:tag})); quickTags.append(action); });
                 const detailsGrid = document.createElement('div'); detailsGrid.className = 'order-details-grid';
                 detailsGrid.append(...middle.children, ...secondary.children);
                 const noteControls = document.createElement('div'); noteControls.className = 'status-control detail-note-controls';
@@ -1296,21 +1330,17 @@
                 const headerActions = document.createElement('div'); headerActions.className = 'ultra-actions'; const editNote = document.createElement('button'); editNote.type = 'button'; editNote.textContent = '✎'; editNote.title = 'تعديل الملاحظة'; editNote.setAttribute('aria-label','تعديل الملاحظة');
                 editNote.addEventListener('click', () => { const select = mobileStatus.querySelector('select'); select.value = 'custom'; select.dispatchEvent(new Event('change')); });
                 const receiptButton=document.createElement('button');receiptButton.type='button';receiptButton.textContent='▦';receiptButton.title='QR / بطاقة الطلبية';receiptButton.setAttribute('aria-label','QR / بطاقة الطلبية');receiptButton.addEventListener('click',()=>showOrderDetails(raw));
-                const copyPhone = document.createElement('button'); copyPhone.type = 'button'; copyPhone.textContent = '⧉';
-                copyPhone.setAttribute('aria-label','نسخ الهاتف الأول'); copyPhone.title = 'نسخ الهاتف الأول';
-                copyPhone.addEventListener('click', async () => {
-                    try { await navigator.clipboard.writeText(raw.phone1 || ''); copyPhone.textContent = '✓'; }
-                    catch { copyPhone.textContent = '!'; copyPhone.title = 'تعذر النسخ؛ افتح التفاصيل لنسخ الهاتف'; }
-                });
+                const copyPhone = quickCopy(raw.phone1 || '', 'الهاتف الأول');
                 const callPhone = document.createElement('a'); callPhone.textContent = '☎'; callPhone.setAttribute('aria-label','اتصال بالهاتف الأول'); callPhone.title = 'اتصال بالهاتف الأول';
                 callPhone.href = 'tel:' + String(raw.phone1 || '').replace(/[^0-9+]/g,'');
                 headerActions.append(copyPhone,callPhone,remove,toggle);
                 const detailActions = document.createElement('div'); detailActions.className = 'ultra-actions detail-actions';
                 detailActions.append(receiptButton,editNote); inner.append(detailActions);
-                top.append(mobileStatus,headerActions); card.append(top,body); cards.append(card);
+                top.append(mobileStatus,headerActions); card.append(top,body); card.dataset.orderId = raw.id;
+                orderCardCache.set(raw.id, {signature,card,order:raw});
+                cards.insertBefore(card, cards.children[index] || null);
 
             });
-            table.append(tbody); wrapper.append(table); container.append(wrapper,cards);
         }
     </script>
     <style>
@@ -1681,6 +1711,30 @@
 #orderSuccessDialog .order-detail{box-shadow:inset 0 1px 0 #fff,0 2px 4px #0b25400a}
 #orderSuccessDialog .order-number{overflow-wrap:anywhere;white-space:normal}
 #orderSuccessDialog .order-copy-button{background:linear-gradient(#ffe678,#facc15);color:#182d50;border-color:#ffe678;box-shadow:inset 0 1px 0 #fff8,0 4px 0 #b78412,0 8px 15px #0003}
+</style>
+
+<style id="admin-isolated-performance">
+/* Administration only: no public form, header or receipt selectors. */
+#adminModal .ultra-card,#adminModal .ultra-card *{color:#0f172a!important;font-weight:600}
+#adminModal .ultra-card{background:#fff;border:1px solid #bfdbfe;border-radius:14px;box-shadow:0 2px 6px #1e3a8a0a;color:#0f172a;transform:none;backdrop-filter:none}
+#adminModal .ultra-card .ultra-name,#adminModal .ultra-card .card-meta-item,#adminModal .ultra-card .card-phone-label{color:#0f172a}
+#adminModal .ultra-card .order-identity>.copy-value{background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe}
+#adminModal .ultra-card .card-heading>.ultra-actions button,#adminModal .ultra-card .card-heading>.ultra-actions a{background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe;box-shadow:none}
+#adminModal .ultra-card .card-heading>.ultra-actions button[aria-label^="حذف"]{background:#fff1f2;color:#be123c}
+#adminModal .ultra-card .card-meta-item,#adminModal .ultra-card .card-phone-row{background:#f8fafc;border-color:#dbeafe}
+#adminModal .ultra-card .order-collapse,#adminModal .ultra-card .order-toggle svg{transition:none}
+#adminModal .ultra-card .order-collapse-inner{border-color:#dbeafe}
+#adminModal .ultra-card input,#adminModal .ultra-card select,#adminModal .ultra-card option{background:#fff;color-scheme:light;border-color:#bfdbfe}
+#adminModal .ultra-card input,#adminModal .ultra-card select,#adminModal #searchInput{font-size:16px}
+#adminModal .ultra-card .custom-status-badge{background:#dbeafe}
+#adminModal .ultra-card .quick-tag{background:#dbeafe}
+#adminModal .ultra-card .order-identity .quick-copy{display:inline-flex}
+#adminModal .ultra-card .quick-copy,#adminModal .ultra-card .phone-action{background:#eff6ff;border-color:#bfdbfe}
+#adminModal .ultra-card button,#adminModal .ultra-card a{touch-action:manipulation}
+#adminModal .ultra-card :focus-visible{outline:2px solid #2563eb;outline-offset:2px}
+#adminModal [data-order-action]:disabled{opacity:.55;cursor:wait}
+#adminModal .admin-shell{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+@media(max-width:390px){#adminModal .card-heading{grid-template-columns:minmax(0,1fr)}#adminModal .card-heading>.status-control{grid-column:1;grid-row:2;max-width:none;width:100%}#adminModal .card-heading>.ultra-actions{grid-row:3}}
 </style>
 
 </body>
