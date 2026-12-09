@@ -2,8 +2,9 @@ const fs=require('node:fs'),cp=require('node:child_process'),assert=require('nod
 const html=fs.readFileSync('index.html','utf8');
 const base=cp.execFileSync('git',['show','28e8a69619837aad7dbfd72fdeb49ec111fe838a:emahata-site/index.html'],{encoding:'utf8'});
 const dom=new JSDOM(html),old=new JSDOM(base),w=dom.window,d=w.document;
-// All runtime code stays byte-identical: no state, polling, save, copy or navigation changes.
-assert.deepEqual([...d.scripts].map(s=>s.outerHTML),[...old.window.document.scripts].map(s=>s.outerHTML));
+// Non-admin runtime code stays byte-identical; admin presentation updates have dedicated behavior tests.
+const publicScripts=doc=>[...doc.scripts].filter(s=>!s.textContent.includes('let allOrders =')).map(s=>s.outerHTML);
+assert.deepEqual(publicScripts(d),publicScripts(old.window.document));
 const style=d.getElementById('admin-compact-detail-layout');assert.ok(style);
 for(const rule of [...style.sheet.cssRules]){
  for(const inner of rule.cssRules?[...rule.cssRules]:[rule]){
@@ -24,8 +25,8 @@ assert.equal(w.getComputedStyle(d.getElementById('adminDetailActions')).display,
 for(const key of ['fullName','sequence','phone1','phone2','nid','date','notes']){
  const box=d.createElement('div');box.className='order-detail';box.dataset.detailField=key;
  const label=d.createElement('dt'),value=d.createElement('dd');label.textContent=key;value.textContent='قيمة تجريبية طويلة 123456789012345678';box.append(label,value);d.getElementById('adminDetailContent').append(box);
- assert.equal(w.getComputedStyle(value).color,'rgb(255, 255, 255)');
- assert.equal(w.getComputedStyle(label).color,'rgb(212, 212, 212)');
+ assert.equal(w.getComputedStyle(value).color,'rgb(15, 23, 42)');
+ assert.equal(w.getComputedStyle(label).color,'rgb(71, 85, 105)');
  assert.equal(w.getComputedStyle(box).padding,'6px 8px');
 }
 const status=d.createElement('div');status.className='status-control';d.getElementById('adminDetailActions').append(status);
@@ -39,8 +40,10 @@ assert.ok(!style.textContent.includes('animation:'));
 const normalize=doc=>{
  doc.getElementById('adminDetails').remove();
  doc.getElementById('admin-compact-detail-layout')?.remove();
+ doc.getElementById('admin-light-blue-theme')?.remove();
+ [...doc.scripts].filter(s=>s.textContent.includes('let allOrders =')).forEach(s=>s.remove());
  return doc.documentElement.outerHTML.replace(/>\s+</g,'><');
 };
 assert.equal(normalize(d),normalize(old.window.document),'Public homepage, customer form, header, list and other styles must stay unchanged');
 assert.equal(cp.execFileSync('git',['diff','28e8a69619837aad7dbfd72fdeb49ec111fe838a','--','api','form-submission.js','visitor-tracking.js'],{encoding:'utf8'}),'');
-w.close();old.window.close();console.log('Compact dialog PASS: unchanged scripts/public DOM, scoped layout, sticky toolbar/navigation/close, four/two-column grids, early status/editor, readable dense fields, no clipping or new animation.');
+w.close();old.window.close();console.log('Compact dialog PASS: unchanged public scripts/DOM, scoped layout, sticky toolbar/navigation/close, four/two-column grids, early status/editor, readable dense fields, no clipping or new animation.');
