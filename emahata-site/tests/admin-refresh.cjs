@@ -53,7 +53,7 @@ w.fetch = async url => {
   assert.equal(w.document.querySelectorAll('.ultra-card').length,1);
   assert.equal(w.document.querySelector('.order-identity .copy-value>span').textContent,'121');
   w.changeOrdersPageSize('all');
-  assert.equal(w.document.querySelectorAll('.ultra-card').length,121);
+  assert.equal(w.document.querySelectorAll('.ultra-card').length,10,'Unbounded mode is no longer allowed');
   w.changeOrdersPageSize('10');
   const toggle = w.document.querySelector('.order-toggle');
   assert.equal(toggle.getAttribute('aria-expanded'),'false');
