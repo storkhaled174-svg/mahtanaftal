@@ -134,8 +134,11 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
     assert.ok(csv.includes(status + ' — مهزش'));
     assert.ok(!csv.includes('تحت الملاحظة ·'));
     for (const value of [stored.phone1,stored.phone2,stored.wilaya,stored.baladiya,stored.brand,stored.size,stored.date]) assert.ok(csv.includes(value));
-    const card = w.document.querySelector('.ultra-card');
-    for (const value of ['هاتف 1','هاتف 2',stored.phone1,stored.phone2,stored.wilaya,stored.baladiya,stored.brand,stored.size]) assert.ok(card.textContent.includes(value));
+    w.HTMLDialogElement.prototype.showModal = function() {this.open=true;};
+    w.HTMLDialogElement.prototype.close = function() {this.open=false; this.dispatchEvent(new w.Event('close'));};
+    w.showOrderDetails(stored);
+    const content = w.document.getElementById('adminDetailContent');
+    for (const value of [stored.phone1,stored.phone2,stored.wilaya,stored.baladiya,stored.brand,stored.size]) assert.ok(content.textContent.includes(value));
   }
   readRows = rows.map((order,index)=>({...order,id:String(index),fullName:'طلب ' + index,displayNumber:'NFT-' + index}));
   await w.renderAdminOrders();

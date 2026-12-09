@@ -9,7 +9,8 @@ assert.equal(count([{date:'2026-10-15T23:00:00Z'},{date:'2026-10-16T22:59:59Z'},
 assert.equal(count([],now),0);
 assert.equal((html.match(/id="todayRegistrationsCount"/g)||[]).length,1);
 assert.ok(html.includes('countTodayRegistrations(countedOrders)'));
-assert.ok(html.includes('detailsGrid.append(...middle.children, ...secondary.children)'));
+assert.ok(html.includes('function adminOrderFields(order)'));
+assert.ok(html.includes("open.setAttribute('aria-controls','adminDetails')"));
 assert.ok(html.includes('grid-template-columns:repeat(2,minmax(0,1fr))'));
 assert.ok(html.includes('@media(min-width:900px){#adminModal .order-details-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}'));
 console.log('Admin grid structure and Algeria day boundaries passed.');
