@@ -656,7 +656,12 @@
     }
     </style>
     <dialog id="adminDetails" dir="rtl" aria-labelledby="adminDetailTitle">
-        <div class="admin-detail-toolbar"><div class="admin-detail-heading"><h2 id="adminDetailTitle" tabindex="-1">تفاصيل الطلب والزبون</h2><button type="button" onclick="document.getElementById('adminDetails').close()" aria-label="إغلاق التفاصيل">✕ إغلاق</button></div>
+        <div class="admin-detail-toolbar"><div class="admin-detail-heading"><h2 id="adminDetailTitle" tabindex="-1">تفاصيل الطلب والزبون</h2><button id="adminDetailDelete" class="admin-detail-delete" type="button" data-order-action aria-controls="adminDetailDeleteConfirmation" aria-expanded="false">حذف الطلب</button><button type="button" onclick="document.getElementById('adminDetails').close()" aria-label="إغلاق التفاصيل">✕ إغلاق</button></div>
+        <div id="adminDetailDeleteConfirmation" hidden role="group" aria-label="تأكيد حذف الطلب">
+            <p>حذف هذا الطلب نهائياً؟ لا يمكن التراجع عن الحذف.</p>
+            <button id="adminDetailConfirmDelete" class="admin-detail-delete" type="button" data-order-action>تأكيد الحذف</button>
+            <button id="adminDetailCancelDelete" type="button">إلغاء</button>
+        </div>
         <nav class="admin-detail-navigation" aria-label="التنقل بين نتائج البحث"><button id="adminDetailPrevious" type="button">الطلب السابق</button><span id="adminDetailPosition" role="status"></span><button id="adminDetailNext" type="button">الطلب التالي</button></nav>
         </div>
         <div class="admin-detail-workspace"><dl id="adminDetailContent"></dl><div id="adminDetailActions"></div></div>
@@ -1066,14 +1071,14 @@
             const international = '213' + digits.slice(1);
             return `<a class="phone-action whatsapp" href="https://wa.me/${international}" target="_blank" rel="noopener noreferrer" aria-label="واتساب الهاتف ${number}">💬 واتساب ${number}</a><a class="phone-action" href="tel:+${international}" aria-label="اتصال الهاتف ${number}">📞 اتصال ${number}</a>`;
         }
-        async function mutateOrder(method, order, status) {
+        async function mutateOrder(method, order, status, confirmed = false) {
             if (orderMutationBusy || pendingOrderMutations.has(order.id) || !adminPassword) return false;
-            if (method === 'DELETE' && !confirm('هل تريد حذف الطلب ' + (order.displayNumber || order.orderNumber || order.id) + ' نهائياً؟ لا يمكن التراجع عن الحذف.')) return false;
+            if (method === 'DELETE' && !confirmed && !confirm('هل تريد حذف الطلب ' + (order.displayNumber || order.orderNumber || order.id) + ' نهائياً؟ لا يمكن التراجع عن الحذف.')) return false;
             const session = adminSession;
             const password = adminPassword;
             pendingOrderMutations.add(order.id);
             const card = orderCardCache.get(order.id)?.card;
-            const panel = activeDetailId === order.id ? document.getElementById('adminDetailActions') : null;
+            const panel = activeDetailId === order.id ? document.getElementById('adminDetails') : null;
             const controls = [card,panel].filter(Boolean).flatMap(root => [...root.querySelectorAll('[data-order-action], .custom-status-input')]);
             controls.forEach(el => el.disabled = true);
             let saved = false;
@@ -1088,7 +1093,18 @@
                 if (!response.ok) throw new Error('تعذر حفظ التغيير. يرجى المحاولة مجدداً.');
                 saved = true;
                 if (method === 'DELETE') {
+                    // Choose a neighbour in the current filtered order, never in another category.
+                    const index = filteredDetailIds.indexOf(order.id);
+                    const nextId = index >= 0 ? filteredDetailIds[index + 1] || filteredDetailIds[index - 1] : null;
                     allOrders = allOrders.filter(item => item.id !== order.id);
+                    filteredDetailIds = filteredDetailIds.filter(id => id !== order.id);
+                    if (activeDetailId === order.id) {
+                        const next = allOrders.find(item => item.id === nextId);
+                        if (next) {
+                            currentOrderPage = Math.floor(filteredDetailIds.indexOf(nextId) / ordersPageSize) + 1;
+                            showOrderDetails(next);
+                        } else document.getElementById('adminDetails').close();
+                    }
                     detailScroll.delete(order.id);
                     orderNoteDrafts.delete(order.id);
                 } else {
@@ -1153,7 +1169,14 @@
         function adminOrderSummary(order) {
             return adminOrderFields(order).map(([,label,value]) => label + ': ' + (value ?? '—')).join('\n');
         }
+        function resetDetailDeleteConfirmation() {
+            document.getElementById('adminDetailDeleteConfirmation').hidden = true;
+            document.getElementById('adminDetailDelete').setAttribute('aria-expanded', 'false');
+        }
         function refreshDetailNavigation() {
+            const busy = orderMutationBusy || pendingOrderMutations.has(activeDetailId);
+            document.getElementById('adminDetailDelete').disabled = busy;
+            document.getElementById('adminDetailConfirmDelete').disabled = busy;
             const index = filteredDetailIds.indexOf(activeDetailId);
             document.getElementById('adminDetailPrevious').disabled = index <= 0;
             document.getElementById('adminDetailNext').disabled = index < 0 || index >= filteredDetailIds.length - 1;
@@ -1188,6 +1211,7 @@
             const dialog = document.getElementById('adminDetails');
             if (dialog.open && activeDetailId === order.id) return;
             if (dialog.open && activeDetailId) detailScroll.set(activeDetailId, dialog.scrollTop);
+            resetDetailDeleteConfirmation();
             activeDetailId = order.id;
             const latest = allOrders.find(item => item.id === order.id) || order;
             // A separate object belongs to this panel. Old async callbacks never target a new order.
@@ -1237,11 +1261,29 @@
             dialog.scrollTop = detailScroll.get(selected.id) || 0;
             document.getElementById('adminDetailTitle').focus({preventScroll:true});
         }
+        document.getElementById('adminDetailDelete').addEventListener('click', () => {
+            if (!detailOrder || orderMutationBusy || pendingOrderMutations.has(activeDetailId)) return;
+            document.getElementById('adminDetailDeleteConfirmation').hidden = false;
+            document.getElementById('adminDetailDelete').setAttribute('aria-expanded', 'true');
+            document.getElementById('adminDetailCancelDelete').focus({preventScroll:true});
+        });
+        document.getElementById('adminDetailCancelDelete').addEventListener('click', () => {
+            resetDetailDeleteConfirmation();
+            document.getElementById('adminDetailDelete').focus({preventScroll:true});
+        });
+        document.getElementById('adminDetailConfirmDelete').addEventListener('click', async () => {
+            const selected = detailOrder;
+            if (!selected || document.getElementById('adminDetailDeleteConfirmation').hidden) return;
+            resetDetailDeleteConfirmation();
+            await mutateOrder('DELETE', selected, undefined, true);
+            if (detailOrder === selected && document.getElementById('adminDetails').open) document.getElementById('adminDetailDelete').focus({preventScroll:true});
+        });
         document.getElementById('adminDetailPrevious').addEventListener('click', () => navigateOrderDetails(-1));
         document.getElementById('adminDetailNext').addEventListener('click', () => navigateOrderDetails(1));
         document.getElementById('adminDetails').addEventListener('close', () => {
             if (document.getElementById('adminDetails').open) return;
             if (activeDetailId) detailScroll.set(activeDetailId, document.getElementById('adminDetails').scrollTop);
+            resetDetailDeleteConfirmation();
             activeDetailId = null;
             detailOrder = null;
             document.getElementById('adminDetailContent').replaceChildren();
@@ -1903,6 +1945,11 @@
 #adminDetails #adminDetailPosition{font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;text-align:center;white-space:nowrap}
 #adminDetails button,#adminDetails .phone-action{min-height:40px;padding:5px 8px;font-size:13px;line-height:1.4;border-color:#737373;border-radius:6px}
 #adminDetails .admin-detail-heading button{flex-shrink:0}
+#adminDetails .admin-detail-heading{flex-wrap:wrap}
+#adminDetails .admin-detail-heading h2{flex:1 1 180px}
+#adminDetails #adminDetailDeleteConfirmation{padding:6px 0}
+#adminDetails #adminDetailDeleteConfirmation p{font-size:13px;margin:0 0 6px}
+#adminDetails #adminDetailDeleteConfirmation button{min-height:44px}
 #adminDetails .admin-detail-workspace{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;align-items:start}
 #adminDetails #adminDetailContent,#adminDetails #adminDetailActions{display:contents}
 #adminDetails .order-detail{order:3;grid-column:auto;margin:0;padding:6px 8px;border:1px solid #525252;border-radius:6px;background:#141414;min-width:0}
@@ -1988,6 +2035,7 @@
 #adminDetails dd{color:#0f172a}
 #adminDetails button,#adminDetails .phone-action{background:#eff6ff;color:#1e40af;border-color:#93c5fd;opacity:1;font-weight:700}
 #adminDetails .admin-detail-heading button{background:#e2e8f0;color:#0f172a;border-color:#94a3b8}
+#adminDetails button.admin-detail-delete{background:#b91c1c;color:#fff;border-color:#991b1b;min-height:44px}
 #adminDetails .status-control{background:#f8fafc;border-color:#bfdbfe}
 #adminDetails input{background:#fff;color:#0f172a;border-color:#94a3b8;color-scheme:light}
 #adminDetails input::placeholder{color:#64748b}

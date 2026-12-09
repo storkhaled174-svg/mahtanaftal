@@ -59,11 +59,11 @@ const palettes=[['#92400e','#fffbeb','#d97706'],['#5b21b6','#f5f3ff','#7c3aed'],
  const prior=writes;d.getElementById('adminDetailNext').click();assert.equal(writes,prior,'Color and navigation do not save drafts');
  d.getElementById('adminDetailPrevious').click();assert.equal(d.querySelector('#adminDetailActions input').value,'مسودة مستقلة');
  // Exact public markup/styles/non-admin scripts against the currently published source.
- function publicDOM(text){const doc=new JSDOM(text).window.document;doc.querySelectorAll('#adminModal,#adminDetails,#admin-light-blue-theme').forEach(el=>el.remove());[...doc.scripts].filter(s=>s.textContent.includes('let allOrders =')).forEach(s=>s.remove());return doc.documentElement.outerHTML.replace(/>\s+</g,'><');}
+ function publicDOM(text){const doc=new JSDOM(text).window.document;doc.querySelectorAll('#adminModal,#adminDetails,#admin-light-blue-theme,#admin-compact-detail-layout').forEach(el=>el.remove());[...doc.scripts].filter(s=>s.textContent.includes('let allOrders =')).forEach(s=>s.remove());return doc.documentElement.outerHTML.replace(/>\s+</g,'><');}
  assert.equal(publicDOM(html),publicDOM(base),'Homepage, registration and navigation remain unchanged');
- // Preserve state/network/rendering function bodies byte-for-byte; only presentation is extended.
- for(const [start,end]of [['async function mutateOrder(','async function clearOldHistory('],['function filterOrders()','const orderStatuses'],['function switchOrderView(','function setOrderFilter('],['async function loadAdminOrders()','async function refreshVisitorStats()']]){
+ // Preserve unrelated state/network/rendering methods. Deletion behavior is covered in admin-detail-delete.
+ for(const [start,end]of [['function filterOrders()','const orderStatuses'],['function switchOrderView(','function setOrderFilter('],['async function loadAdminOrders()','async function refreshVisitorStats()']]){
   const extract=text=>text.slice(text.indexOf(start),text.indexOf(end));assert.equal(extract(html),extract(base),start);
  }
- console.log('Light theme PASS: six distinct status pills/dots, label+dot contrast, readable solid delete/open buttons, white dialog, persisted status synchronization, failure rollback, stable unrelated nodes/drafts, byte-identical state/network methods and public DOM.');
+ console.log('Light theme PASS: six distinct status pills/dots, label+dot contrast, readable solid delete/open buttons, white dialog, persisted status synchronization, failure rollback, stable unrelated nodes/drafts, unchanged unrelated state/network methods and public DOM.');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>w.close());
