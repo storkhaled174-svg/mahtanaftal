@@ -97,9 +97,9 @@ const field=key=>d.querySelector(`[data-detail-field="${key}"]`);
  currentCard.querySelector('.order-open-details').click();assert.equal(input().value,'حفظ جار');
  assert.equal(d.querySelector('.ultra-card'),currentCard);
  // The final cascade keeps important counters/custom categories and page controls high contrast.
- for(const id of ['todayRegistrationsCount','pendingOrdersCount','completedOrdersCount'])assert.equal(w.getComputedStyle(d.getElementById(id)).color,'rgb(255, 255, 255)',id);
- assert.equal(w.getComputedStyle(d.querySelector('.orders-pagination')).backgroundColor,'rgb(17, 17, 17)');
- assert.equal(w.getComputedStyle(d.getElementById('adminDetails')).color,'rgb(255, 255, 255)');
+ for(const id of ['todayRegistrationsCount','pendingOrdersCount','completedOrdersCount'])assert.equal(w.getComputedStyle(d.getElementById(id)).color,'rgb(15, 23, 42)',id);
+ assert.equal(w.getComputedStyle(d.querySelector('.orders-pagination')).backgroundColor,'rgb(255, 255, 255)');
+ assert.equal(w.getComputedStyle(d.getElementById('adminDetails')).color,'rgb(15, 23, 42)');
  // All monochrome presentation rules are scoped; there are no public form/header selectors.
  const css=d.getElementById('admin-monochrome-details').textContent;
  assert.ok(!css.includes('backdrop-filter:blur'));assert.ok(css.includes('color:#fff'));assert.ok(css.includes('background:#080808'));

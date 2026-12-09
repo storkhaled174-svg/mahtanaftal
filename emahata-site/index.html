@@ -1052,6 +1052,14 @@
             if (status === 'تحت الملاحظة · 2') return 'رقم 2';
             return orderStatuses.includes(status) ? status : 'جديد';
         }
+        function paintAdminStatus(badge, status) {
+            const value = normalizedStatus(status);
+            badge.classList.add('admin-status-pill');
+            badge.dataset.status = value;
+            const label = statusLabels[value].replace(/^[^\p{L}\p{N}]+/u, '');
+            badge.textContent = label;
+            badge.setAttribute('aria-label', 'الحالة: ' + label);
+        }
         function phoneActions(phone, number) {
             const digits = String(phone || '').replace(/[^0-9]/g, '');
             if (!/^0[0-9]{9}$/.test(digits)) return '';
@@ -1167,7 +1175,8 @@
             Object.assign(detailOrder, latest, {displayNumber:number});
             for (const [key,,value] of adminOrderFields(detailOrder)) {
                 const text = document.getElementById('admin-detail-value-' + key);
-                if (text && text.textContent !== String(value ?? '—')) text.textContent = value ?? '—';
+                if (text && key === 'status') paintAdminStatus(text, detailOrder.status);
+                else if (text && text.textContent !== String(value ?? '—')) text.textContent = value ?? '—';
             }
             const actions = document.getElementById('adminDetailActions');
             actions.querySelectorAll('[data-order-action],.custom-status-input').forEach(control => control.disabled = orderMutationBusy || pendingOrderMutations.has(activeDetailId));
@@ -1190,6 +1199,7 @@
                 const box = document.createElement('div'); box.className = 'order-detail'; box.dataset.detailField = key;
                 const dt = document.createElement('dt'), dd = document.createElement('dd'), text = document.createElement('span');
                 dt.textContent = label; text.id = 'admin-detail-value-' + key; text.textContent = value ?? '—';
+                if (key === 'status') paintAdminStatus(text, selected.status);
                 if (['phone1','phone2','dahabia','nid','expiry','sequence','quantity'].includes(key)) text.dir = 'ltr';
                 dd.append(text);
                 if (['phone1','phone2','dahabia','nid'].includes(key)) dd.append(quickCopy(() => selected[key] || '', label));
@@ -1208,7 +1218,7 @@
             const phones = document.createElement('div'); phones.className = 'admin-detail-phones'; phones.innerHTML = phoneActions(selected.phone1,1) + phoneActions(selected.phone2,2);
             const summary = quickCopy(() => adminOrderSummary(selected), 'ملخص الطلبية كاملاً'); summary.classList.add('copy-order-summary');
             summary.querySelector('.copy-label').textContent = ' نسخ ملخص الطلبية كاملاً';
-            const share = document.createElement('button'); share.type = 'button'; share.textContent = 'QR / بطاقة الطلبية';
+            const share = document.createElement('button'); share.type = 'button'; share.textContent = 'QR / بطاقة الطلبية'; share.className = 'admin-share-order';
             const qr = document.createElement('div'); qr.className = 'admin-detail-qr';
             actions.append(statusHeading,status,tags,phones,summary,share,qr);
             share.addEventListener('click', async () => {
@@ -1293,6 +1303,7 @@
             select.dataset.status = normalizedStatus(order.status); select.disabled = orderMutationBusy || pendingOrderMutations.has(order.id);
             select.setAttribute('aria-label', 'حالة الطلب ' + order.id);
             if (summaryOnly) {
+                const statusBadge = document.createElement('span'); paintAdminStatus(statusBadge, order.status);
                 select.addEventListener('change', async () => {
                     if (select.value === 'custom') {
                         select.value = normalizedStatus(order.status);
@@ -1303,12 +1314,12 @@
                         if (!ok) select.value = normalizedStatus(order.status);
                     }
                 });
-                box.append(select); return box;
+                box.append(statusBadge,select); return box;
             }
             const input = document.createElement('input'); input.type = 'text'; input.className = 'custom-status-input'; input.maxLength = 120;
             input.placeholder = 'مثال: لم يرد، مؤجل…'; input.value = order.customStatus || '';
             input.setAttribute('aria-label', 'ملاحظة مخصصة للطلب ' + order.id); input.hidden = false;
-            const saveButton = document.createElement('button'); saveButton.type = 'button'; saveButton.dataset.orderAction = ''; saveButton.textContent = 'حفظ الملاحظة';
+            const saveButton = document.createElement('button'); saveButton.type = 'button'; saveButton.className = 'admin-save-note'; saveButton.dataset.orderAction = ''; saveButton.textContent = 'حفظ الملاحظة';
             const feedback = document.createElement('span'); feedback.className = 'custom-status-feedback'; feedback.setAttribute('role','status');
             const badge = document.createElement('div'); badge.className = 'custom-status-badge'; badge.hidden = !order.customStatus;
             const badgeText = document.createElement('span'); badgeText.textContent = order.customStatus || '';
@@ -1401,9 +1412,9 @@
                 });
                 const headerActions = document.createElement('div'); headerActions.className = 'ultra-actions';
                 const copyPhone = quickCopy(raw.phone1 || '', 'الهاتف الأول');
-                const callPhone = document.createElement('a'); callPhone.textContent = '☎'; callPhone.setAttribute('aria-label','اتصال بالهاتف الأول');
+                const callPhone = document.createElement('a'); callPhone.textContent = 'اتصال'; callPhone.setAttribute('aria-label','اتصال بالهاتف الأول');
                 callPhone.href = 'tel:' + String(raw.phone1 || '').replace(/[^0-9+]/g,'');
-                const remove = document.createElement('button'); remove.type = 'button'; remove.dataset.orderAction = ''; remove.textContent = 'حذف';
+                const remove = document.createElement('button'); remove.type = 'button'; remove.dataset.orderAction = ''; remove.className = 'admin-delete-order'; remove.textContent = 'حذف';
                 remove.setAttribute('aria-label', 'حذف الطلب ' + raw.displayNumber); remove.disabled = pendingOrderMutations.has(raw.id);
                 remove.addEventListener('click', () => mutateOrder('DELETE',raw));
                 headerActions.append(copyPhone,callPhone,remove,open);
@@ -1936,6 +1947,84 @@
 #adminDetails .copy-order-summary,#adminDetails #adminDetailActions>button:not(.copy-order-summary){grid-column:auto}
 }
 @media(max-width:350px){#adminDetails .admin-detail-phones{grid-template-columns:repeat(2,minmax(0,1fr))}#adminDetails .admin-detail-heading h2{font-size:15px}#adminDetails .order-detail[data-detail-field="phone1"],#adminDetails .order-detail[data-detail-field="phone2"]{grid-column:1/-1}}
+</style>
+
+<style id="admin-light-blue-theme">
+/* Presentation only. All selectors stay inside administration. */
+#adminModal,#adminDetails{color:#0f172a;color-scheme:light;background:#f1f5f9}
+#adminModal .admin-shell,#adminModal .admin-shell>div,#adminModal .admin-shell>div:first-child,#adminModal #ordersContainer{background:#f8fafc;color:#0f172a;border-color:#cbd5e1}
+#adminModal .admin-shell>div:first-child{background:#fff;border-color:#dbeafe}
+#adminModal h2,#adminModal strong,#adminModal .admin-kpi strong,#adminModal #customStatusStats strong,#adminModal #pendingOrdersCount,#adminModal #completedOrdersCount,#adminModal #cancelledOrdersCount,#adminModal #registeredUsersCount,#adminModal #todayVisitorsCount,#adminModal #totalVisitorsCount,#adminModal #todayRegistrationsCount{color:#0f172a}
+#adminModal .text-slate-400,#adminModal .text-blue-200,#adminModal #filteredCountText,#adminModal .pagination-summary,#adminModal .orders-page-size{color:#475569}
+#adminModal .admin-kpi,#adminModal #customStatusStats .admin-kpi{background:#fff;border:1px solid #cbd5e1;box-shadow:none;color:#0f172a}
+#adminModal .admin-kpi span{color:#334155}
+#adminModal .admin-kpi[aria-pressed="true"],#adminModal #customStatusStats .admin-kpi[aria-pressed="true"]{background:#eff6ff;border:2px solid #2563eb;box-shadow:none}
+#adminModal #searchInput,#adminModal #ordersPageSize{background:#fff;color:#0f172a;border-color:#94a3b8;color-scheme:light}
+#adminModal #searchInput::placeholder{color:#64748b}
+#adminModal .ultra-card,#adminModal .ultra-card *{color:#0f172a!important}
+#adminModal .ultra-card{background:#fff;border:1px solid #bfdbfe;box-shadow:0 1px 3px #0f172a08}
+#adminModal .order-identity>.copy-value{background:#eff6ff;border-color:#bfdbfe}
+#adminModal .order-identity>.copy-value *{color:#1e40af!important}
+#adminModal .order-identity .ultra-name{color:#0f172a;font-weight:800}
+#adminModal .card-heading>.status-control{gap:4px}
+#adminModal .ultra-card select,#adminModal .ultra-card option,#adminDetails select,#adminDetails option{background:#fff;color:#0f172a;border-color:#94a3b8;color-scheme:light}
+#adminModal .card-heading>.ultra-actions button,#adminModal .card-heading>.ultra-actions a{background:#eff6ff;color:#1e40af!important;border:1px solid #93c5fd;box-shadow:none;opacity:1;white-space:normal;overflow:visible;max-width:none;min-height:44px}
+#adminModal .card-heading>.ultra-actions .order-open-details,#adminModal button[onclick="exportOrders()"]{background:#1d4ed8;color:#fff!important;border-color:#1d4ed8;font-weight:800}
+#adminModal .card-heading>.ultra-actions button.admin-delete-order[aria-label^="حذف"]{background:#b91c1c;color:#fff!important;border:1px solid #991b1b;font-weight:800;min-width:64px;text-overflow:clip}
+#adminModal .card-heading>.ultra-actions button.admin-delete-order:hover{background:#991b1b}
+#adminModal .card-heading>.ultra-actions a[href^="tel:"]{background:#ecfeff;color:#155e75!important;border-color:#67e8f9}
+#adminModal .quick-copy,#adminModal .order-identity .quick-copy{background:#eef2ff;color:#3730a3!important;border-color:#a5b4fc}
+#adminModal .ultra-card .quick-copy *{color:#3730a3!important}
+#adminModal button[onclick="closeAdmin()"]{background:#e2e8f0;color:#0f172a;border-color:#94a3b8}
+#adminModal .orders-pagination{background:#fff;border-color:#cbd5e1}
+#adminModal .pagination-controls button{background:#eff6ff;color:#1e40af;border-color:#93c5fd}
+#adminModal .pagination-controls button[aria-current="page"]{background:#1d4ed8;color:#fff;border-color:#1d4ed8}
+#adminDetails{background:#fff;color:#0f172a;border-color:#bfdbfe}
+#adminDetails::backdrop{background:#0f172a70;backdrop-filter:none}
+#adminDetails .admin-detail-toolbar,#adminDetails .admin-detail-heading{background:#fff;border-color:#cbd5e1}
+#adminDetails h2,#adminDetails h3,#adminDetails #adminDetailPosition{color:#0f172a}
+#adminDetails .order-detail{background:#f8fafc;border-color:#dbeafe}
+#adminDetails dt{color:#475569}
+#adminDetails dd{color:#0f172a}
+#adminDetails button,#adminDetails .phone-action{background:#eff6ff;color:#1e40af;border-color:#93c5fd;opacity:1;font-weight:700}
+#adminDetails .admin-detail-heading button{background:#e2e8f0;color:#0f172a;border-color:#94a3b8}
+#adminDetails .status-control{background:#f8fafc;border-color:#bfdbfe}
+#adminDetails input{background:#fff;color:#0f172a;border-color:#94a3b8;color-scheme:light}
+#adminDetails input::placeholder{color:#64748b}
+#adminDetails .status-control>button.admin-save-note,#adminDetails .copy-order-summary{background:#1d4ed8;color:#fff;border-color:#1d4ed8}
+#adminDetails .custom-status-badge{background:#f5f3ff;color:#5b21b6;border-color:#c4b5fd}
+#adminDetails .custom-status-badge button{background:#ede9fe;color:#5b21b6;border-color:#c4b5fd}
+#adminDetails .custom-status-badge button[aria-label="إزالة الملاحظة"]{background:#fff1f2;color:#9f1239;border-color:#fda4af}
+#adminDetails .custom-status-feedback{color:#334155}
+#adminDetails .order-quick-tags>span{color:#475569}
+#adminDetails .order-quick-tags .quick-tag:nth-of-type(1){background:#fef2f2;color:#991b1b;border-color:#fca5a5}
+#adminDetails .order-quick-tags .quick-tag:nth-of-type(2){background:#fffbeb;color:#92400e;border-color:#fcd34d}
+#adminDetails .order-quick-tags .quick-tag:nth-of-type(3){background:#ecfdf5;color:#065f46;border-color:#6ee7b7}
+#adminDetails .order-quick-tags .quick-tag:nth-of-type(4){background:#eff6ff;color:#1e40af;border-color:#93c5fd}
+#adminDetails .order-quick-tags .quick-tag:nth-of-type(5){background:#fff1f2;color:#9f1239;border-color:#fda4af}
+#adminDetails .quick-copy{background:#eef2ff;color:#3730a3;border-color:#a5b4fc}
+#adminDetails dd .quick-copy .copy-label,#adminModal .card-heading>.ultra-actions .quick-copy .copy-label{display:inline}
+#adminDetails dd .quick-copy,#adminDetails dd .quick-copy[data-feedback]{max-width:none;min-width:44px;white-space:normal}
+#adminDetails .quick-copy.copy-order-summary{background:#1d4ed8;color:#fff;border-color:#1d4ed8}
+#adminDetails .admin-detail-phones a[href^="tel:"]{background:#ecfeff;color:#155e75;border-color:#67e8f9}
+#adminDetails .admin-detail-phones a.whatsapp{background:#ecfdf5;color:#065f46;border-color:#6ee7b7}
+#adminDetails .admin-share-order{background:#f5f3ff;color:#5b21b6;border-color:#c4b5fd}
+#adminDetails .quick-copy[data-feedback="success"],#adminModal .ultra-card .quick-copy[data-feedback="success"]{background:#dcfce7;color:#166534!important;border-color:#86efac}
+#adminDetails .quick-copy[data-feedback="error"],#adminModal .ultra-card .quick-copy[data-feedback="error"]{background:#fef2f2;color:#991b1b!important;border-color:#fca5a5}
+#adminDetails :focus-visible,#adminModal :focus-visible{outline:3px solid #2563eb;outline-offset:2px}
+#adminDetails button:disabled,#adminDetails select:disabled,#adminDetails input:disabled,#adminModal .ultra-card [data-order-action]:disabled{opacity:1;cursor:wait;border-style:dashed}
+#adminModal [data-status],#adminDetails [data-status],#adminModal [data-order-filter]{--status-ink:#1e40af;--status-bg:#eff6ff;--status-dot:#2563eb;--status-border:#93c5fd}
+#adminModal [data-status="جديد"],#adminDetails [data-status="جديد"],#adminModal [data-order-filter="جديد"]{--status-ink:#92400e;--status-bg:#fffbeb;--status-dot:#d97706;--status-border:#fcd34d}
+#adminModal [data-status="تحت الملاحظة"],#adminDetails [data-status="تحت الملاحظة"],#adminModal [data-order-filter="تحت الملاحظة"]{--status-ink:#5b21b6;--status-bg:#f5f3ff;--status-dot:#7c3aed;--status-border:#c4b5fd}
+#adminModal [data-status="رقم 1"],#adminDetails [data-status="رقم 1"],#adminModal [data-order-filter="رقم 1"]{--status-ink:#1e40af;--status-bg:#eff6ff;--status-dot:#2563eb;--status-border:#93c5fd}
+#adminModal [data-status="رقم 2"],#adminDetails [data-status="رقم 2"],#adminModal [data-order-filter="رقم 2"]{--status-ink:#155e75;--status-bg:#ecfeff;--status-dot:#0891b2;--status-border:#67e8f9}
+#adminModal [data-status="مكتمل"],#adminDetails [data-status="مكتمل"],#adminModal [data-order-filter="مكتمل"]{--status-ink:#065f46;--status-bg:#ecfdf5;--status-dot:#059669;--status-border:#6ee7b7}
+#adminModal [data-status="ملغاة / خطأ"],#adminDetails [data-status="ملغاة / خطأ"],#adminModal [data-order-filter="ملغاة / خطأ"]{--status-ink:#991b1b;--status-bg:#fef2f2;--status-dot:#dc2626;--status-border:#fca5a5}
+#adminModal .ultra-card .admin-status-pill,#adminDetails .admin-status-pill{display:inline-flex;align-items:center;gap:6px;flex:0 1 auto;padding:3px 8px;border:1px solid var(--status-border);border-radius:999px;background:var(--status-bg);color:var(--status-ink)!important;font-size:12px;font-weight:800;line-height:1.5;white-space:normal;width:fit-content;max-width:100%}
+#adminModal .admin-status-pill::before,#adminDetails .admin-status-pill::before,#adminModal .admin-kpi[data-order-filter]:not([data-order-filter="all"])>span:first-child::before{content:"";display:inline-block;flex-shrink:0;width:8px;height:8px;border-radius:50%;background:var(--status-dot);margin-inline-end:3px}
+#adminModal .admin-kpi[data-order-filter]:not([data-order-filter="all"]){border-color:var(--status-border);border-inline-start:4px solid var(--status-dot)}
+#adminModal .admin-kpi[data-order-filter]:not([data-order-filter="all"])>span:first-child{display:inline-flex;gap:4px;align-items:center;padding:2px 6px;border-radius:8px;background:var(--status-bg);color:var(--status-ink)}
+#adminModal .ultra-card select[data-status],#adminModal .ultra-card option[data-status],#adminDetails select[data-status],#adminDetails option[data-status]{background:var(--status-bg);color:var(--status-ink)!important;border-color:var(--status-border)}
 </style>
 
 </body>
