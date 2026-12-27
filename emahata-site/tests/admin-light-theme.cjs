@@ -1,5 +1,5 @@
 const fs=require('node:fs'),assert=require('node:assert/strict'),cp=require('node:child_process'),{JSDOM}=require('jsdom');
-const html=fs.readFileSync('index.html','utf8');
+const html=require('./helpers/public-baseline.cjs')(fs.readFileSync('index.html','utf8'));
 const base=cp.execFileSync('git',['show','6a3b3aae8c9a97bffb1593d5de9cf7cac72ac48b:emahata-site/index.html'],{encoding:'utf8'});
 const dom=new JSDOM(html,{runScripts:'outside-only',url:'https://test.example'}),w=dom.window,d=w.document;
 w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};

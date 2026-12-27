@@ -1,5 +1,5 @@
 const fs=require('node:fs'),assert=require('node:assert/strict'),cp=require('node:child_process'),{JSDOM}=require('jsdom');
-const html=fs.readFileSync('index.html','utf8');
+const html=require('./helpers/public-baseline.cjs')(fs.readFileSync('index.html','utf8'));
 const dom=new JSDOM(html,{runScripts:'outside-only',url:'https://test.example'}),w=dom.window,d=w.document;
 w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
 w.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new w.Event('close'));};

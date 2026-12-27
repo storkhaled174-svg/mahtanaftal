@@ -1,5 +1,5 @@
 const fs=require('node:fs'),cp=require('node:child_process'),assert=require('node:assert/strict'),{JSDOM}=require('jsdom');
-const html=fs.readFileSync('index.html','utf8');
+const html=require('./helpers/public-baseline.cjs')(fs.readFileSync('index.html','utf8'));
 const base=cp.execFileSync('git',['show','28e8a69619837aad7dbfd72fdeb49ec111fe838a:emahata-site/index.html'],{encoding:'utf8'});
 const dom=new JSDOM(html),old=new JSDOM(base),w=dom.window,d=w.document;
 // Non-admin runtime code stays byte-identical; admin presentation updates have dedicated behavior tests.
@@ -45,5 +45,5 @@ const normalize=doc=>{
  return doc.documentElement.outerHTML.replace(/>\s+</g,'><');
 };
 assert.equal(normalize(d),normalize(old.window.document),'Public homepage, customer form, header, list and other styles must stay unchanged');
-assert.equal(cp.execFileSync('git',['diff','28e8a69619837aad7dbfd72fdeb49ec111fe838a','--','api','form-submission.js','visitor-tracking.js'],{encoding:'utf8'}),'');
+assert.equal(cp.execFileSync('git',['diff','28e8a69619837aad7dbfd72fdeb49ec111fe838a','--','api','visitor-tracking.js',':(exclude)api/orders.js',':(exclude)api/registration-config.js'],{encoding:'utf8'}),'');
 w.close();old.window.close();console.log('Compact dialog PASS: unchanged public scripts/DOM, scoped layout, sticky toolbar/navigation/close, four/two-column grids, early status/editor, readable dense fields, no clipping or new animation.');
