@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const {JSDOM}=require('jsdom');
-const html=fs.readFileSync('index.html','utf8');
+const html=require('./helpers/public-baseline.cjs')(fs.readFileSync('index.html','utf8'));
 const dom=new JSDOM(html,{runScripts:'outside-only',url:'https://preview.example.test'}),w=dom.window,d=w.document;
 w.eval(fs.readFileSync('phone-validation.js','utf8'));
 w.eval(fs.readFileSync('form-submission.js','utf8'));
@@ -35,7 +35,7 @@ for(const id of ['phone1','phone2']) {
 // accept all allowed prefixes through the existing idempotent registration API.
 let sqlCalls=0;
 const moduleStub={exports:{}};
-vm.runInNewContext(fs.readFileSync('api/orders.js','utf8'),{module:moduleStub,process:{env:{DATABASE_URL:'postgres://test.invalid/test'}},console,require:name=>name==='@neondatabase/serverless'?{neon:()=>async()=>{sqlCalls++;return [{id:'test'}];}}:name==='../lib/order-share'?{sharePath:()=>null}:require(name)});
+vm.runInNewContext(fs.readFileSync('api/orders.js','utf8'),{module:moduleStub,process:{env:{DATABASE_URL:'postgres://test.invalid/test'}},console,require:name=>name==='../lib/registration-protection'?{verify:async()=>({ipHash:'test'}),save:async sql=>({inserted_id:(await sql`INSERT test`)[0].id})}:name==='@neondatabase/serverless'?{neon:()=>async()=>{sqlCalls++;return [{id:'test'}];}}:name==='../lib/order-share'?{sharePath:()=>null}:require(name)});
 const base={fullName:'طلب تجريبي',phone1:'0550000001',phone2:'0660000002',wilaya:'الجزائر',baladiya:'باب الزوار',brand:'Iris',size:'205/55 R16',quantity:'2',nid:'298765432109876543',dahabia:'62807040',expiry:'12/30',orderNumber:'NFT-2026-AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA'};
 async function request(body) {
  const res={setHeader(){},status(n){this.code=n;return this;},json(b){this.body=b;}};

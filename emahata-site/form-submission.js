@@ -130,9 +130,13 @@
                 window.location.reload();
                 return;
             }
+            if (!window.RegistrationProtection) throw new Error('Registration protection unavailable');
+            const turnstileToken = await window.RegistrationProtection.getToken();
             const payload = Object.fromEntries(fields);
+            fields.delete('cf-turnstile-response');
+            delete payload['cf-turnstile-response'];
             const databaseOrder = {
-                ...payload, orderNumber: pendingOrderNumber, date: pendingDate,
+                ...payload, turnstileToken, orderNumber: pendingOrderNumber, date: pendingDate,
                 fullName: payload.name, phone1: payload.phone, phone2: payload.phone2,
                 wilaya: payload.wilaya, baladiya: payload.baladiya,
                 brand: payload.brand, size: payload.size, quantity: payload.quantity,
@@ -148,6 +152,7 @@
                 const result = await response.json().catch(() => ({}));
                 const error = new Error('Unable to confirm order');
                 if (result.field === 'dahabia') error.field = 'dahabia';
+                if (['DUPLICATE_REGISTRATION','REGISTRATION_RATE_LIMIT','BOT_CHECK_FAILED','PROTECTION_UNAVAILABLE'].includes(result.code)) error.userMessage = result.error;
                 throw error;
             }
             const saved = await response.json();
@@ -198,9 +203,10 @@
                 cardInput.focus();
                 return;
             }
-            errorBox.textContent = 'تعذر تأكيد تسجيل الطلبية. تحقق من الاتصال وحاول مجدداً. بياناتك ما زالت في الاستمارة وسيُستخدم نفس رقم الطلب لمنع التكرار.';
+            errorBox.textContent = error.userMessage || (error.message && /[\u0600-\u06ff]/.test(error.message) ? error.message : '') || 'تعذر تأكيد تسجيل الطلبية. تحقق من الاتصال وحاول مجدداً. بياناتك ما زالت في الاستمارة وسيُستخدم نفس رقم الطلب لمنع التكرار.';
             errorBox.hidden = false;
         } finally {
+            if (window.RegistrationProtection) window.RegistrationProtection.reset();
             busy = false;
             updateCard();
             submit.textContent = originalLabel;

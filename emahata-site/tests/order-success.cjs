@@ -15,7 +15,7 @@ const assert = require('node:assert/strict');
   document:{getElementById:el}, FormData:class extends Map {constructor(){super(Object.entries(values));}},
   crypto:{randomUUID:()=> 'TEST-REFERENCE'}, Date, Intl,
   fetch:async (path) => {if (path === '/api/maintenance-status') {checks++; return {ok:!locked};} requests++;return {ok:true,json:async()=>({code:200,sharePath:'/order#synthetic-test'})};},
-  window:{OrderQR:{mount:async(el,path,options)=>{shared={path,options};}},location:{assign:p=>{home=p;},reload:()=>{reloaded=true;}}},
+  window:{RegistrationProtection:{getToken:async()=> 'synthetic-token',reset(){}},OrderQR:{mount:async(el,path,options)=>{shared={path,options};}},location:{assign:p=>{home=p;},reload:()=>{reloaded=true;}}},
  });
  await el('naftalForm').handlers.submit({preventDefault(){}});
  assert.equal(requests,0);

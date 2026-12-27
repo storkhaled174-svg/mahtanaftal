@@ -1,7 +1,7 @@
 const fs = require('node:fs'), assert = require('node:assert/strict');
 const {execFileSync} = require('node:child_process');
 const {JSDOM} = require('jsdom');
-const html = fs.readFileSync('index.html','utf8');
+const html = require('./helpers/public-baseline.cjs')(fs.readFileSync('index.html','utf8'));
 const dom = new JSDOM(html, {runScripts:'outside-only',url:'https://test.example'});
 const w = dom.window, d = w.document;
 w.HTMLElement.prototype.scrollIntoView = function() {};

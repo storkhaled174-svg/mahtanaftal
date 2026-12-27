@@ -1,7 +1,7 @@
 const fs=require('node:fs'),cp=require('node:child_process'),assert=require('node:assert/strict');
 const {JSDOM}=require('jsdom');
 const original=cp.execFileSync('git',['show','731a9bd5e2fd8e20510e25d8b22116eefe96d50d:emahata-site/index.html'],{encoding:'utf8'});
-const current=fs.readFileSync('index.html','utf8');
+const current=require('./helpers/public-baseline.cjs')(fs.readFileSync('index.html','utf8'));
 const a=new JSDOM(original),b=new JSDOM(current);
 // Only the two requested phone controls differ from the historical form.
 // Their stricter constraints and behavior are checked in phone-validation.cjs.
@@ -40,6 +40,10 @@ for(const file of ['form-submission.js','api/orders.js','tire-options.js','locat
     // reliable-submission.cjs; every original field validator remains identical.
     const validators = text => text.slice(0,text.indexOf('    let pendingOrderNumber'));
     assert.equal(validators(normalized),validators(historical));
+  } else if (file === 'api/orders.js') {
+    // Registration protection intentionally changes the write path; behavioral
+    // coverage is in registration-protection.cjs. Preserve legacy validators.
+    assert.equal(normalized.slice(0, normalized.indexOf('const { neon }')), historical.slice(0, historical.indexOf('const { neon }')));
   } else {
     assert.equal(file === 'api/orders.js' ? withoutDashboardRead(normalized) : normalized, file === 'api/orders.js' ? withoutDashboardRead(historical) : historical);
   }

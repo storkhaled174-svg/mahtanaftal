@@ -52,7 +52,9 @@ module.exports = async (req, res) => {
     const sql = neon(process.env.DATABASE_URL);
     let order;
     if (req.method === 'POST') {
-      const b = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
+      let b;
+      try { b = typeof req.body === 'string' ? JSON.parse(req.body) : req.body; }
+      catch { return res.status(400).json({error:'Invalid JSON'}); }
       if (b && !validFullName(b.fullName)) return res.status(400).json({error:nameMessage, field:'fullName'});
       if (b) {
         for (const field of ['phone1','phone2']) {
@@ -64,11 +66,15 @@ module.exports = async (req, res) => {
       if (!b || ['fullName','phone1','phone2','wilaya','baladiya','brand','size','quantity'].some(k => typeof b[k] !== 'string' || !b[k].trim() || b[k].length > 120) || !['Continental','Iris'].includes(b.brand) || !validQuantity(b.quantity)) return res.status(400).json({error:'Invalid order details'});
       const cardValidation = validateCustomId(b.dahabia);
       if (cardValidation !== true) return res.status(400).json({error:cardValidation, field:'dahabia'});
-      order = { ...b }; // Preserve every submitted field, including future form additions.
+      order = { ...b }; // Preserve form fields, never challenge tokens or client-supplied internal metadata.
+      for (const key of ['turnstileToken','cf-turnstile-response','registrationIpHash','statusManuallySet','customStatus']) delete order[key];
       if (!/^[0-9]{18}$/.test(b.nid || '') || !/^(0[1-9]|1[0-2])\/[0-9]{2}$/.test(b.expiry || '')) return res.status(400).json({error:'Invalid identity or card details'});
       Object.assign(order, {nid:b.nid, dahabia:b.dahabia, expiry:b.expiry});
       if (!/^NFT-[0-9]{4}-[A-F0-9-]{36}$/.test(b.orderNumber || '')) return res.status(400).json({error:'Invalid order reference'});
       Object.assign(order,{id:b.orderNumber,orderNumber:b.orderNumber,status:'جديد',date:typeof b.date === 'string' && !Number.isNaN(Date.parse(b.date)) ? new Date(b.date).toISOString() : new Date().toISOString()});
+      const protection = await require('../lib/registration-protection').verify(req, b);
+      if (protection.status) return res.status(protection.status).json({error:'تعذر التحقق من الحماية. أعد المحاولة.',code:protection.code});
+      order.registrationIpHash = protection.ipHash;
     }
     // Existing production schema only; never run schema changes at request time.
     if (['PATCH', 'DELETE'].includes(req.method)) {
@@ -97,17 +103,25 @@ module.exports = async (req, res) => {
 
     }
     if (order) {
-      const inserted = await sql`INSERT INTO mhatati_orders (id,data) VALUES (${order.id},${JSON.stringify(order)}::jsonb) ON CONFLICT (id) DO NOTHING RETURNING id`;
-      if (!inserted.length) {
-        // Compare submission fields only; administrators may have changed status.
-        const existing = await sql`SELECT data FROM mhatati_orders WHERE id = ${order.id}`;
-        const previous = existing[0]?.data;
-        const same = previous && Object.keys(order).filter(k => !['status','customStatus'].includes(k)).every(k => JSON.stringify(previous[k]) === JSON.stringify(order[k]));
-        if (!same) return res.status(409).json({error:'Order reference already exists with different data'});
+      const saved = await require('../lib/registration-protection').save(sql, order);
+      const inserted = !!saved.inserted_id;
+      if (!inserted) {
+        // A lost-response retry with a fresh challenge is safe even at the limit.
+        const previous = saved.previous;
+        const same = previous && Object.keys(order).filter(k => !['status','customStatus','registrationIpHash'].includes(k)).every(k => JSON.stringify(previous[k]) === JSON.stringify(order[k]));
+        if (!same) {
+          if (previous) return res.status(409).json({error:'Order reference already exists with different data'});
+          if (saved.duplicate) return res.status(409).json({error:'يوجد تسجيل حديث بهذه البيانات. لا حاجة لتكرار التسجيل.',code:'DUPLICATE_REGISTRATION'});
+          if (saved.limited) {
+            res.setHeader('Retry-After','900');
+            return res.status(429).json({error:'تم بلوغ حد التسجيلات من هذه الشبكة. يرجى الانتظار 15 دقيقة.',code:'REGISTRATION_RATE_LIMIT'});
+          }
+          throw new Error('Registration insert not confirmed');
+        }
       }
       let sharePath = null;
       try {sharePath = require('../lib/order-share').sharePath(order.id);} catch {}
-      return res.status(inserted.length ? 201 : 200).json({id:order.id, sharePath});
+      return res.status(inserted ? 201 : 200).json({id:order.id, sharePath});
     }
     const { statsResetAt, countsTowardStats } = require('../lib/stats-baseline');
     const resetAt = statsResetAt();

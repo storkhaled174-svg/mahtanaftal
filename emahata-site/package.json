@@ -6,6 +6,7 @@
     "qrcode": "1.5.4"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.4",
     "@fontsource/cairo": "5.3.0",
     "esbuild": "0.28.2",
     "jsdom": "26.1.0",

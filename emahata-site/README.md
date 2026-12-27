@@ -121,3 +121,53 @@ Do not rely on Formcarry as the sole order ledger; the admin database remains
 canonical. No integration settings, database schema, launch boundary, statuses,
 navigation or registration options change. QR/admin refresh failures likewise do
 not invalidate an already saved order. Tests use synthetic records only.
+
+## Registration bot protection (configure before releasing this branch)
+
+This review branch builds on `feat/admin-detail-delete`, the deployed source,
+not the older `main` application. It does not pause the site or change live settings.
+
+Create a Cloudflare Turnstile **Managed** widget for the actual public domain
+hostnames. Configure its hostname restrictions there. Set these variables yourself
+in the intended Vercel environment with `vercel env add <NAME>`:
+
+- `TURNSTILE_SITE_KEY`: the public widget site key.
+- `TURNSTILE_SECRET_KEY`: the server-only secret key. Never paste it into chat/Git.
+- `TURNSTILE_HOSTNAMES`: comma-separated exact allowed hostnames (no scheme/path),
+  matching the widget and domains that actually accept registrations. Add a specific
+  preview hostname when testing previews; do not permit every `vercel.app` hostname.
+
+Redeploy after configuration. Missing configuration, unavailable Cloudflare,
+missing client script, wrong hostname/action or failed challenge **rejects new
+registrations**; existing pages and admin authentication remain available. Do not
+release before preview verification with the configured widget. No production
+configuration or release is performed by creating this PR.
+
+Every valid POST must pass server-side Siteverify before database access. Tokens
+are never saved in orders or forwarded to Formcarry. Every retry obtains a fresh
+challenge token while retaining the order reference/date; a saved identical retry
+returns its receipt without another row, including at the rate limit.
+
+After verification, one existing-table transaction serializes check/insert across
+instances: at most **5 accepted new registrations per Vercel client IP in 15
+minutes**. This limits successful registrations, not all HTTP attempts; it is not
+a WAF/DDoS limiter. IPs are HMAC-pseudonymized with the Turnstile secret, never
+stored raw; rotating it resets that IP window. Vercel must supply
+`x-vercel-forwarded-for`; local runs need a test harness. An upstream proxy may
+share one IP among visitors and trigger false positives; review the limit before
+launch. Old/unprotected deployments must not retain a public write path to the
+same database if this is to protect every entry point.
+
+Within 24 hours, reject a new reference with the same national identity, or the
+same primary phone + tire brand + size. These rules can reject legitimate repeat
+orders; they do not verify identity or phone ownership. The server uses database
+`created_at`, never the customer date. No tables/migrations/deletions are added.
+The short advisory lock and recent-row JSON predicates should be monitored at
+high volume; a dedicated indexed limiter is a future scaling option.
+
+The database is canonical. The historical Formcarry endpoint still exists and
+can receive direct spam independently; this change cannot secure that external
+endpoint or revoke old cached forms. The current form's native action no longer
+posts there, and its best-effort copy is sent only after a protected database save.
+SMS ownership verification is not included. No solution guarantees that all
+submitted details are genuine.
